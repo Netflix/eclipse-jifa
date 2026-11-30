@@ -1,11 +1,19 @@
 package com.netflix.jifa.security;
 
 import com.netflix.springboot.sso.caller.SsoCaller;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.boot.autoconfigure.security.SecurityProperties;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.Environment;
+import org.springframework.messaging.simp.config.ChannelRegistration;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
 
 import java.util.List;
 
@@ -23,8 +31,41 @@ public class NetflixSecurityAutoConfiguration {
     /** Origins allowed to open the STOMP endpoint. Read by the upstream {@code StompConfigurer}. */
     public static final String STOMP_ALLOWED_ORIGINS = "jifa.stomp-allowed-origins";
 
+    /** Members of this group may complete a Stairmaster step-up when Gandalf denies access. */
+    public static final String STEP_UP_ELIGIBILITY_GROUP = "${fc.adminGroup}";
+
     public NetflixSecurityAutoConfiguration(Environment environment) {
         requireExplicitStompOrigins(environment);
+    }
+
+    /**
+     * Adds the step-up authorities to each HTTP request.
+     *
+     * <p>The filter runs right after the Spring Security filter chain, which authenticates the caller.</p>
+     */
+    @Bean
+    @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+    public FilterRegistrationBean<StepUpAuthenticationFilter> stepUpAuthenticationFilter(
+            @Value(STEP_UP_ELIGIBILITY_GROUP) String eligibilityGroup) {
+        FilterRegistrationBean<StepUpAuthenticationFilter> registration = new FilterRegistrationBean<>(
+                new StepUpAuthenticationFilter(SecurityContextHolder.getContextHolderStrategy(), eligibilityGroup));
+        registration.setOrder(SecurityProperties.DEFAULT_FILTER_ORDER + 1);
+        return registration;
+    }
+
+    /**
+     * Adds the step-up authorities to each STOMP {@code SEND} message.
+     */
+    @Bean
+    public WebSocketMessageBrokerConfigurer stepUpChannelInterceptorConfigurer(
+            @Value(STEP_UP_ELIGIBILITY_GROUP) String eligibilityGroup) {
+        StepUpChannelInterceptor interceptor = new StepUpChannelInterceptor(eligibilityGroup);
+        return new WebSocketMessageBrokerConfigurer() {
+            @Override
+            public void configureClientInboundChannel(ChannelRegistration registration) {
+                registration.interceptors(interceptor);
+            }
+        };
     }
 
     /**

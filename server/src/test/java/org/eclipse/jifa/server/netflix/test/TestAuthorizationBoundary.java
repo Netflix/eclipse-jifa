@@ -2,6 +2,7 @@ package org.eclipse.jifa.server.netflix.test;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.netflix.jifa.security.StepUpSsoCaller;
 import com.netflix.infosec.stairmaster.enforcement.client.StepUpConstants;
 import org.eclipse.jifa.common.util.Validate;
 import org.eclipse.jifa.server.Constant;
@@ -134,7 +135,12 @@ public class TestAuthorizationBoundary {
     Path tempDir;
 
     /** What the access check saw, captured inside the check. */
-    private record Observed(String user, boolean admin, String token, String thread) {
+    /**
+     * @param eligible the caller carried the {@code NETFLIX_STEPUP_ELIGIBLE} authority
+     * @param stepUpAttached the caller carried a {@code StepUpAuthority}
+     */
+    private record Observed(String user, boolean admin, String token, String thread,
+                            boolean eligible, boolean stepUpAttached) {
     }
 
     private final AtomicReference<Observed> observed = new AtomicReference<>();
@@ -173,9 +179,22 @@ public class TestAuthorizationBoundary {
 
         rest("admin@example.com", adminGroup);
         assertTrue(observed.get().admin());
+        assertTrue(observed.get().eligible());
 
         rest("alice@example.com", "other@example.com");
         assertTrue(!observed.get().admin());
+        assertTrue(!observed.get().eligible());
+    }
+
+    @Test
+    public void restStepUpHeaderAttachesAuthorityForThatRequestOnly() throws Exception {
+        allow();
+
+        rest("admin@example.com", adminGroup, TOKEN);
+        assertTrue(observed.get().stepUpAttached());
+
+        rest("admin@example.com", adminGroup, null);
+        assertTrue(!observed.get().stepUpAttached());
     }
 
     @Test
@@ -286,10 +305,14 @@ public class TestAuthorizationBoundary {
         try (Stomp stomp = stomp("admin@example.com", adminGroup)) {
             stomp.send(TOKEN);
             assertEquals(TOKEN, observed.get().token());
+            assertTrue(observed.get().stepUpAttached());
+            assertTrue(observed.get().eligible());
 
             // The next message has no header. The previous message's token must not carry over.
             stomp.send(null);
             assertNull(observed.get().token());
+            assertTrue(!observed.get().stepUpAttached());
+            assertTrue(observed.get().eligible());
         }
     }
 
@@ -341,10 +364,13 @@ public class TestAuthorizationBoundary {
         assertEquals(UNIQUE_NAME, file.getUniqueName());
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         var user = userService.getCurrentUser();
+        StepUpSsoCaller enriched = auth instanceof StepUpSsoCaller s ? s : null;
         observed.set(new Observed(auth == null ? null : auth.getName(),
                                   user != null && user.isAdmin(),
                                   NetflixGandalfUserAccessService.STEP_UP_TOKEN.get(),
-                                  Thread.currentThread().getName()));
+                                  Thread.currentThread().getName(),
+                                  enriched != null && enriched.isStepUpEligible(),
+                                  enriched != null && enriched.getStepUpAuthority().isPresent()));
     }
 
     private static String requestBody() {
@@ -360,6 +386,10 @@ public class TestAuthorizationBoundary {
     }
 
     private HttpResponse<String> rest(String user, String groups) throws Exception {
+        return rest(user, groups, null);
+    }
+
+    private HttpResponse<String> rest(String user, String groups, String stepUpToken) throws Exception {
         HttpRequest.Builder request = HttpRequest
                 .newBuilder(URI.create("http://localhost:" + port + Constant.HTTP_API_PREFIX + Constant.HTTP_ANALYSIS_API_MAPPING))
                 .header("Content-Type", "application/json")
@@ -369,6 +399,9 @@ public class TestAuthorizationBoundary {
         }
         if (groups != null) {
             request.header(TestIdentity.GROUPS_HEADER, groups);
+        }
+        if (stepUpToken != null) {
+            request.header(StepUpConstants.STEP_UP_AUTHENTICATION_HEADER_NAME, stepUpToken);
         }
         return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
     }
