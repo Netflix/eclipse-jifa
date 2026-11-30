@@ -12,5 +12,8 @@ fc:
 
 stairmaster.stepup.defaultOrigin: https://jifa.invalid
 
+# The Netflix auto-configuration requires explicit STOMP origins.
+jifa.stomp-allowed-origins: https://jifa.invalid
+
 # Tests use plain ws:// and http:// on localhost. In deployments, the ALB sends X-Forwarded-Proto: https.
 netflix.sso.config.app.secure-channel-required: false
