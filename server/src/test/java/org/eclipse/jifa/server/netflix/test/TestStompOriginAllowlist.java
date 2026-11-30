@@ -40,6 +40,9 @@ public class TestStompOriginAllowlist {
     @MockBean
     private NetflixGandalfUserAccessService gandalfUserAccessService;
 
+    @MockBean
+    private com.netflix.gandalf.agent.AuthorizationClient gandalfAuthorizationClient;
+
     @Autowired
     private Configuration config;
 

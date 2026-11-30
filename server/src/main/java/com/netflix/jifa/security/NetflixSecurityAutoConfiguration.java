@@ -1,9 +1,13 @@
 package com.netflix.jifa.security;
 
+import com.netflix.gandalf.agent.AuthorizationClient;
+import com.netflix.infosec.stairmaster.enforcement.client.StepUpEnforcer;
 import com.netflix.springboot.sso.caller.SsoCaller;
+import org.eclipse.jifa.server.service.impl.netflix.NetflixGandalfUserAccessService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.autoconfigure.security.SecurityProperties;
 import org.springframework.boot.context.properties.bind.Bindable;
@@ -12,6 +16,7 @@ import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.Environment;
 import org.springframework.messaging.simp.config.ChannelRegistration;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
 
@@ -26,6 +31,8 @@ import java.util.List;
  */
 @AutoConfiguration
 @ConditionalOnClass(SsoCaller.class)
+// Upstream enables method security only with its own filter chain, which Netflix turns off.
+@EnableMethodSecurity
 public class NetflixSecurityAutoConfiguration {
 
     /** Origins allowed to open the STOMP endpoint. Read by the upstream {@code StompConfigurer}. */
@@ -36,6 +43,36 @@ public class NetflixSecurityAutoConfiguration {
 
     public NetflixSecurityAutoConfiguration(Environment environment) {
         requireExplicitStompOrigins(environment);
+    }
+
+    /**
+     * The Gandalf client. Tests replace it, because the constructor and {@code status()} reach the Gandalf agent.
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public AuthorizationClient gandalfAuthorizationClient() {
+        AuthorizationClient client = new AuthorizationClient();
+        client.status();
+        return client;
+    }
+
+    /**
+     * The per-dump access decision. {@code @PreAuthorize} expressions call it as {@code @heapDumpAccess}.
+     */
+    @Bean
+    public HeapDumpAccess heapDumpAccess(AuthorizationClient gandalf,
+                                         StepUpEnforcer stepUpEnforcer,
+                                         NetflixGandalfUserAccessService flamecommander,
+                                         @Value("${fc.authPolicyPrefix}") String authPolicyPrefix) {
+        return new HeapDumpAccess(gandalf, stepUpEnforcer, flamecommander, authPolicyPrefix);
+    }
+
+    /**
+     * Maps the access denials to REST responses, before the upstream exception handler.
+     */
+    @Bean
+    public NetflixExceptionHandler netflixExceptionHandler() {
+        return new NetflixExceptionHandler();
     }
 
     /**

@@ -16,6 +16,14 @@ public class InstanceCommand {
         this.pid = pid;
     }
 
+    public String instanceId() {
+        return instanceId;
+    }
+
+    public String commandId() {
+        return commandId;
+    }
+
     public static InstanceCommand parseParam(String param) {
         if (param == null) {
             return null;
