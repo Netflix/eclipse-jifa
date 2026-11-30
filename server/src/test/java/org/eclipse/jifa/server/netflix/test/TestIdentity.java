@@ -42,7 +42,7 @@ public final class TestIdentity {
         return handshakeHeaders(DEFAULT_USER);
     }
 
-    static SsoCaller caller(String email, String groupsHeader) {
+    public static SsoCaller caller(String email, String groupsHeader) {
         Set<String> groups = groupsHeader == null
                              ? Set.of()
                              : Arrays.stream(groupsHeader.split(","))
@@ -124,6 +124,11 @@ public final class TestIdentity {
         @Override
         public Optional<String> getEmail() {
             return Optional.of(email);
+        }
+
+        @Override
+        public Optional<String> getUserId() {
+            return Optional.of("uid-" + email);
         }
 
         @Override
