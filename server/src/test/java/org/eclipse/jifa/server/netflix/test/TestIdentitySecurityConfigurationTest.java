@@ -33,6 +33,9 @@ public class TestIdentitySecurityConfigurationTest {
     @MockBean
     private NetflixGandalfUserAccessService gandalfUserAccessService;
 
+    @MockBean
+    private com.netflix.gandalf.agent.AuthorizationClient gandalfAuthorizationClient;
+
     @Test
     public void handshakeWithoutIdentityIsRejected() {
         WebSocketStompClient client = new WebSocketStompClient(new StandardWebSocketClient());

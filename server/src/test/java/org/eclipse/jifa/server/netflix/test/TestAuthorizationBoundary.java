@@ -2,12 +2,13 @@ package org.eclipse.jifa.server.netflix.test;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.netflix.jifa.security.StepUpSsoCaller;
+import com.netflix.gandalf.agent.AuthorizationClient;
+import com.netflix.gandalf.agent.protogen.AuthorizationResponse;
 import com.netflix.infosec.stairmaster.enforcement.client.StepUpConstants;
-import org.eclipse.jifa.common.util.Validate;
+import com.netflix.infosec.stairmaster.enforcement.client.StepUpEnforcementException;
+import com.netflix.infosec.stairmaster.enforcement.client.StepUpEnforcer;
+import com.netflix.jifa.security.StepUpSsoCaller;
 import org.eclipse.jifa.server.Constant;
-import org.eclipse.jifa.server.domain.entity.shared.file.BaseFileEntity;
-import org.eclipse.jifa.server.enums.ServerErrorCode;
 import org.eclipse.jifa.server.service.UserService;
 import org.eclipse.jifa.server.service.impl.netflix.NetflixGandalfUserAccessService;
 import org.eclipse.jifa.server.service.impl.netflix.PathLookupService;
@@ -58,22 +59,27 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doAnswer;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.boot.test.context.SpringBootTest.WebEnvironment.DEFINED_PORT;
 
 /**
  * Characterization tests for the authorization boundary over REST and STOMP.
  *
- * <p>The real controllers, {@code AnalysisApiService}, and {@code ReadOnlyFileServiceImpl} run. Only the
- * per-dump decision, the path lookup, and read-ahead are mocked. The unit test
- * {@code TestNetflixGandalfUserAccessService} covers the decision itself.</p>
+ * <p>The real controllers, {@code AnalysisApiService}, {@code ReadOnlyFileServiceImpl}, method security, and
+ * {@code HeapDumpAccess} run. Only the remote parts are mocked: the FlameCommander lookup, the Gandalf client,
+ * Stairmaster, the path lookup, and read-ahead. The unit test {@code TestHeapDumpAccess} covers the decision
+ * itself.</p>
  *
  * <p>These tests pin what Phase 1a must keep:</p>
  * <ul>
  *   <li>the check runs synchronously, on the request thread, with the caller's identity;</li>
  *   <li>{@code fc.adminGroup} maps to step-up eligibility;</li>
- *   <li>the STOMP {@code SEND} step-up header reaches the check, and does not outlive the message;</li>
+ *   <li>the REST and STOMP step-up headers reach Stairmaster, and do not outlive the request or message;</li>
  *   <li>the REST and STOMP denial wire format, which the frontend parses.</li>
  * </ul>
  *
@@ -108,15 +114,23 @@ public class TestAuthorizationBoundary {
 
     private static final String TOKEN = "header.payload.signature";
 
-    // The frontend reads the Stairmaster URL from the 10th word of this message.
+    private static final String STEP_UP_URL = "https://stairmaster.invalid/x";
+
+    // Stairmaster builds the message from the URL. The frontend reads the URL from the 10th word.
     private static final String STEP_UP_MESSAGE =
-            "Step-up is required for this resource, open this link to continue: https://stairmaster.invalid/x";
+            new StepUpEnforcementException(STEP_UP_URL, new JsonObject()).getMessage();
 
     @LocalServerPort
     private int port;
 
     @MockBean
-    private NetflixGandalfUserAccessService accessService;
+    private NetflixGandalfUserAccessService flamecommander;
+
+    @MockBean
+    private AuthorizationClient gandalf;
+
+    @MockBean
+    private StepUpEnforcer stepUpEnforcer;
 
     @MockBean
     private PathLookupService pathLookupService;
@@ -131,24 +145,39 @@ public class TestAuthorizationBoundary {
     @Value("${fc.adminGroup}")
     private String adminGroup;
 
+    @Value("${fc.authPolicyPrefix}")
+    private String authPolicyPrefix;
+
     @TempDir
     Path tempDir;
 
-    /** What the access check saw, captured inside the check. */
     /**
+     * What the access check saw, captured inside the Gandalf call.
+     *
      * @param eligible the caller carried the {@code NETFLIX_STEPUP_ELIGIBLE} authority
      * @param stepUpAttached the caller carried a {@code StepUpAuthority}
      */
-    private record Observed(String user, boolean admin, String token, String thread,
-                            boolean eligible, boolean stepUpAttached) {
+    private record Observed(String user, boolean admin, String thread, boolean eligible, boolean stepUpAttached) {
     }
 
     private final AtomicReference<Observed> observed = new AtomicReference<>();
 
+    private StepUpEnforcer.StepUpEnforcement enforcement;
+
     @BeforeEach
-    public void before() throws IOException {
+    public void before() throws Exception {
         Path dump = Files.writeString(tempDir.resolve("heapdump.hprof"), "not a real dump");
         Mockito.when(pathLookupService.lookupFile(any(), any(), any())).thenReturn(dump);
+
+        NetflixGandalfUserAccessService.FcEvent event = new NetflixGandalfUserAccessService.FcEvent();
+        event.setApplication("myapp");
+        Mockito.when(flamecommander.loadFlamecommanderEvent(any())).thenReturn(event);
+
+        enforcement = Mockito.mock(StepUpEnforcer.StepUpEnforcement.class);
+        Mockito.when(stepUpEnforcer.requireStepUp()).thenReturn(enforcement);
+        Mockito.when(enforcement.withScopes(anyString())).thenReturn(enforcement);
+        Mockito.when(enforcement.withMaxLifetime(any())).thenReturn(enforcement);
+        Mockito.when(enforcement.withStepUpToken(any())).thenReturn(enforcement);
     }
 
     @AfterEach
@@ -198,8 +227,34 @@ public class TestAuthorizationBoundary {
     }
 
     @Test
+    public void restValidStepUpTokenReachesStairmasterAndSucceeds() throws Exception {
+        stepUpAccepted();
+
+        HttpResponse<String> response = rest("admin@example.com", adminGroup, TOKEN);
+
+        assertTrue(observed.get().stepUpAttached());
+        verify(enforcement).withScopes("instanceId:i-0123abcd");
+        verify(enforcement).withStepUpToken(TOKEN);
+        verify(enforcement).enforce();
+        // The check passed. The request then fails later, because the test API does not exist.
+        assertEquals("UNSUPPORTED_API", errorCode(response.body()), response.body());
+    }
+
+    @Test
+    public void restRejectedStepUpTokenIs403WithMessageUnchanged() throws Exception {
+        stepUpRequired();
+
+        HttpResponse<String> response = rest("admin@example.com", adminGroup, TOKEN);
+
+        assertEquals(403, response.statusCode());
+        assertEquals(STEP_UP_MESSAGE, JsonParser.parseString(response.body()).getAsJsonObject().get("message").getAsString());
+        verify(enforcement).withStepUpToken(TOKEN);
+        Mockito.verifyNoInteractions(readAheadService);
+    }
+
+    @Test
     public void restDenyIs401AccessDenied() throws Exception {
-        deny(ServerErrorCode.ACCESS_DENIED, "Access denied by gandalf");
+        gandalfDenies();
 
         HttpResponse<String> response = rest("alice@example.com", null);
 
@@ -210,7 +265,7 @@ public class TestAuthorizationBoundary {
 
     @Test
     public void restStepUpIs403WithMessageUnchanged() throws Exception {
-        deny(ServerErrorCode.ACCESS_DENIED_STEPUP, STEP_UP_MESSAGE);
+        stepUpRequired();
 
         HttpResponse<String> response = rest("admin@example.com", adminGroup);
 
@@ -229,12 +284,19 @@ public class TestAuthorizationBoundary {
 
         assertEquals(401, response.statusCode());
         assertNull(observed.get());
+        Mockito.verifyNoInteractions(gandalf);
+    }
+
+    @Test
+    public void stepUpMessageCarriesTheUrlAsTheTenthWord() {
+        assertEquals(STEP_UP_URL, STEP_UP_MESSAGE.split(" ")[9]);
     }
 
     // ---- REST file view ----
     //
     // The frontend calls GET /jifa-api/files/<target> first. FileController reaches the check through
-    // getFileViewByUniqueName, which calls getFileByUniqueName on "this". Phase 1a must annotate both methods.
+    // getFileViewByUniqueName, which calls getFileByUniqueName on "this" and skips the proxy. Both methods
+    // carry @PreAuthorize, so these tests fail if the view method loses its own check.
 
     @Test
     public void fileViewAllowReturnsTheFileAfterTheCheck() throws Exception {
@@ -250,7 +312,7 @@ public class TestAuthorizationBoundary {
 
     @Test
     public void fileViewDenyIs401AccessDenied() throws Exception {
-        deny(ServerErrorCode.ACCESS_DENIED, "Access denied by gandalf");
+        gandalfDenies();
 
         HttpResponse<String> response = restFileView("alice@example.com", null);
 
@@ -261,7 +323,7 @@ public class TestAuthorizationBoundary {
 
     @Test
     public void fileViewStepUpIs403WithMessageUnchanged() throws Exception {
-        deny(ServerErrorCode.ACCESS_DENIED_STEPUP, STEP_UP_MESSAGE);
+        stepUpRequired();
 
         HttpResponse<String> response = restFileView("admin@example.com", adminGroup);
 
@@ -299,26 +361,45 @@ public class TestAuthorizationBoundary {
     }
 
     @Test
-    public void stompSendStepUpHeaderReachesCheckForThatMessageOnly() throws Exception {
-        allow();
+    public void stompSendStepUpHeaderReachesStairmasterForThatMessageOnly() throws Exception {
+        stepUpAccepted();
 
         try (Stomp stomp = stomp("admin@example.com", adminGroup)) {
-            stomp.send(TOKEN);
-            assertEquals(TOKEN, observed.get().token());
+            Frame frame = stomp.send(TOKEN);
+            verify(enforcement).withStepUpToken(TOKEN);
+            verify(enforcement, never()).withStepUpToken(isNull());
             assertTrue(observed.get().stepUpAttached());
             assertTrue(observed.get().eligible());
+            // The check passed. The request then fails later, because the test API does not exist.
+            assertEquals("UNSUPPORTED_API", errorCode(frame.body()), frame.body());
 
             // The next message has no header. The previous message's token must not carry over.
             stomp.send(null);
-            assertNull(observed.get().token());
+            verify(enforcement).withStepUpToken(isNull());
+            verify(enforcement).withStepUpToken(TOKEN);
             assertTrue(!observed.get().stepUpAttached());
             assertTrue(observed.get().eligible());
         }
     }
 
     @Test
+    public void stompRejectedStepUpTokenIsErrorFrameWithMessageUnchanged() throws Exception {
+        stepUpRequired();
+
+        try (Stomp stomp = stomp("admin@example.com", adminGroup)) {
+            Frame frame = stomp.send(TOKEN);
+
+            assertEquals("false", frame.success());
+            JsonObject body = JsonParser.parseString(frame.body()).getAsJsonObject();
+            assertEquals("ACCESS_DENIED_STEPUP", body.get("errorCode").getAsString());
+            assertEquals(STEP_UP_MESSAGE, body.get("message").getAsString());
+            verify(enforcement).withStepUpToken(TOKEN);
+        }
+    }
+
+    @Test
     public void stompDenyIsErrorFrameWithAccessDenied() throws Exception {
-        deny(ServerErrorCode.ACCESS_DENIED, "Access denied by gandalf");
+        gandalfDenies();
 
         try (Stomp stomp = stomp("alice@example.com", null)) {
             Frame frame = stomp.send(null);
@@ -331,7 +412,7 @@ public class TestAuthorizationBoundary {
 
     @Test
     public void stompStepUpIsErrorFrameWithMessageUnchanged() throws Exception {
-        deny(ServerErrorCode.ACCESS_DENIED_STEPUP, STEP_UP_MESSAGE);
+        stepUpRequired();
 
         try (Stomp stomp = stomp("admin@example.com", adminGroup)) {
             Frame frame = stomp.send(null);
@@ -345,29 +426,41 @@ public class TestAuthorizationBoundary {
 
     // ---- helpers ----
 
-    private void allow() {
-        doAnswer(invocation -> {
-            record(invocation.getArgument(0));
-            return null;
-        }).when(accessService).checkAuthorityForCurrentUser(any());
+    /** Outcome 1: Gandalf allows the user. */
+    private void allow() throws Exception {
+        gandalfAnswers(true);
     }
 
-    private void deny(ServerErrorCode code, String message) {
-        doAnswer(invocation -> {
-            record(invocation.getArgument(0));
-            Validate.error(code, message);
-            return null;
-        }).when(accessService).checkAuthorityForCurrentUser(any());
+    /** Outcome 2 for a caller who is not eligible. An eligible caller gets a step-up instead. */
+    private void gandalfDenies() throws Exception {
+        gandalfAnswers(false);
     }
 
-    private void record(BaseFileEntity file) {
-        assertEquals(UNIQUE_NAME, file.getUniqueName());
+    /** Outcomes 3 and 5: Gandalf denies, and Stairmaster rejects the missing or presented token. */
+    private void stepUpRequired() throws Exception {
+        gandalfAnswers(false);
+        doThrow(new StepUpEnforcementException(STEP_UP_URL, new JsonObject())).when(enforcement).enforce();
+    }
+
+    /** Outcome 4: Gandalf denies, and Stairmaster accepts the token. */
+    private void stepUpAccepted() throws Exception {
+        gandalfAnswers(false);
+    }
+
+    private void gandalfAnswers(boolean allowed) throws Exception {
+        Mockito.when(gandalf.isAuthorized(eq(authPolicyPrefix + "myapp"), any(JsonObject.class), isNull()))
+               .thenAnswer(invocation -> {
+                   record();
+                   return AuthorizationResponse.newBuilder().setAllowed(allowed).build();
+               });
+    }
+
+    private void record() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         var user = userService.getCurrentUser();
         StepUpSsoCaller enriched = auth instanceof StepUpSsoCaller s ? s : null;
         observed.set(new Observed(auth == null ? null : auth.getName(),
                                   user != null && user.isAdmin(),
-                                  NetflixGandalfUserAccessService.STEP_UP_TOKEN.get(),
                                   Thread.currentThread().getName(),
                                   enriched != null && enriched.isStepUpEligible(),
                                   enriched != null && enriched.getStepUpAuthority().isPresent()));
