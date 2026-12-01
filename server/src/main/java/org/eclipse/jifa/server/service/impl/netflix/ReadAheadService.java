@@ -13,6 +13,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.jifa.common.util.ExecutorFactory;
+import org.eclipse.jifa.common.util.MdcAwareExecutor;
 
 @Component
 @Slf4j
@@ -22,7 +23,7 @@ public class ReadAheadService {
     final static int READ_THREADS_QUEUE_CAPACITY = 16;
 
     final static int MAX_AGE_SECONDS = 300;
-    final Executor readers = ExecutorFactory.mdcAware(ExecutorFactory.newExecutor("ReadAheader", READ_THREADS, READ_THREADS_QUEUE_CAPACITY));
+    final Executor readers = MdcAwareExecutor.wrap(ExecutorFactory.newExecutor("ReadAheader", READ_THREADS, READ_THREADS_QUEUE_CAPACITY));
 
     final ConcurrentMap<String, Instant> readAheadRequests = new ConcurrentHashMap<>();
 
