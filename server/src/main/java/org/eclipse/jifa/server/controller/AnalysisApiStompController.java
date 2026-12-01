@@ -86,7 +86,6 @@ public class AnalysisApiStompController {
             Authentication auth = (Authentication) accessor.getUser();
             SecurityContextHolder.getContext().setAuthentication(auth != null ? auth : ANONYMOUS);
 
-            NetflixGandalfUserAccessService.logStepUpToken("stomp-handle-request", stepUpToken);
             if (stepUpToken != null) {
                 NetflixGandalfUserAccessService.STEP_UP_TOKEN.set(stepUpToken);
             }
