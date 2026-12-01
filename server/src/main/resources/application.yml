@@ -16,14 +16,8 @@ jifa:
   database-user: ${MYSQL_USER:jifa}
   database-password: ${MYSQL_PASSWORD:jifa}
   disabled-file-transfer-methods: [ scp ]
-  open-browser-when-ready: false
-  allow-login: false
-  allow-anonymous-access: false
-  allow-registration: false
-  security-filters-enabled: false
 
 spring:
-  application.name: flamecommander
   servlet:
     multipart:
       max-request-size: 512MB
@@ -36,24 +30,7 @@ spring:
   task.scheduling.pool.size: 8
 
 server:
-  max-http-request-header-size: 5MB
   tomcat:
     relaxed-query-chars:
       - '['
       - ']'
-
-# INFO by default. Turn on DEBUG only for the packages that need it.
-logging:
-  level:
-    ROOT: INFO
-    com.netflix.jifa.security: DEBUG
-    org.eclipse.jifa.server.service.impl.netflix: DEBUG
-  pattern:
-    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] [req=%X{requestId}] %-5level %logger{36} - %msg%n"
-    file: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] [req=%X{requestId}] %-5level %logger{36} - %msg%n"
-
-netflix:
-  sso:
-    config:
-      anonymous:
-        resource-patterns: /jifa-api/health-check
