@@ -62,6 +62,9 @@ public class TestMdcStompRequestTracing {
     @MockBean
     private org.eclipse.jifa.server.service.impl.netflix.NetflixGandalfUserAccessService gandalfUserAccessService;
 
+    @MockBean
+    private com.netflix.gandalf.agent.AuthorizationClient gandalfAuthorizationClient;
+
     private WebSocketStompClient webSocketStompClient;
 
     private final AtomicReference<String> capturedRequestIdInService = new AtomicReference<>();

@@ -27,6 +27,7 @@ import org.eclipse.jifa.server.domain.entity.shared.file.FileEntity;
 import org.eclipse.jifa.server.enums.FileType;
 import org.eclipse.jifa.server.service.FileService;
 import org.springframework.context.annotation.Primary;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -48,13 +49,14 @@ import static org.eclipse.jifa.server.enums.Role.STANDALONE_WORKER;
 @Component
 public class ReadOnlyFileServiceImpl extends ConfigurationAccessor implements FileService {
 
+    /** The per-dump access check. It runs before the method, on the caller's thread. */
+    static final String HEAP_DUMP_ACCESS = "@heapDumpAccess.check(#uniqueName, authentication)";
+
     private Path basePath;
-    private final FileAccessService fileUserAccessService;
     private final PathLookupService pathLookupService;
     private final ReadAheadService readAheadService;
 
-    public ReadOnlyFileServiceImpl(FileAccessService fileUserAccessService, PathLookupService pathLookupService, ReadAheadService readAheadService) {
-        this.fileUserAccessService = fileUserAccessService;
+    public ReadOnlyFileServiceImpl(PathLookupService pathLookupService, ReadAheadService readAheadService) {
         this.pathLookupService = pathLookupService;
         this.readAheadService = readAheadService;
     }
@@ -77,7 +79,9 @@ public class ReadOnlyFileServiceImpl extends ConfigurationAccessor implements Fi
         throw new IllegalArgumentException("Read-only storage, does not understand file id");
     }
 
+    // getFileViewByUniqueName calls getFileByUniqueName on "this", which skips the proxy. Both need the check.
     @Override
+    @PreAuthorize(HEAP_DUMP_ACCESS)
     public FileView getFileViewByUniqueName(String uniqueName) {
         mustBe(MASTER, STANDALONE_WORKER);
 
@@ -93,6 +97,7 @@ public class ReadOnlyFileServiceImpl extends ConfigurationAccessor implements Fi
     }
 
     @Override
+    @PreAuthorize(HEAP_DUMP_ACCESS)
     public FileEntity getFileByUniqueName(String uniqueName, FileType expectedFileType) {
         Path realPath = pathLookupService.lookupFile(basePath, FileType.HEAP_DUMP, uniqueName);
 
@@ -113,8 +118,6 @@ public class ReadOnlyFileServiceImpl extends ConfigurationAccessor implements Fi
             file.setType(FileType.HEAP_DUMP);
             file.setSize(attrs.size());
             file.setCreatedTime(createdTime);
-
-            fileUserAccessService.checkAuthorityForCurrentUser(file);
 
             readAheadService.issueForPath(realPath);
 

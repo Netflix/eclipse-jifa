@@ -57,6 +57,9 @@ public class TestNoStepUpTokenInLogs {
     @MockBean
     private NetflixGandalfUserAccessService gandalfUserAccessService;
 
+    @MockBean
+    private com.netflix.gandalf.agent.AuthorizationClient gandalfAuthorizationClient;
+
     private static final String TOKEN = "eyJtest.eyJstep-up-token-" + UUID.randomUUID() + ".signature";
 
     private final List<String> messages = new CopyOnWriteArrayList<>();
