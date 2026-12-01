@@ -4,6 +4,7 @@ import com.netflix.springboot.sso.caller.CallerIdentity;
 import com.netflix.springboot.sso.caller.SsoCaller;
 import org.eclipse.jifa.server.netflix.test.TestIdentity;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 
@@ -17,6 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -66,16 +69,43 @@ public class TestStepUpSsoCaller {
     }
 
     @Test
-    public void originalAuthoritiesAreKept() {
+    public void initialIdentityAuthoritiesAreKept() {
         SsoCaller caller = mock(SsoCaller.class);
         CallerIdentity identity = mock(CallerIdentity.class);
         when(caller.getInitial()).thenReturn(identity);
         when(identity.getUser()).thenReturn(Optional.empty());
-        when(caller.getAuthorities()).thenAnswer(i -> List.of(StepUpSsoCaller.STEP_UP_ELIGIBLE));
+        when(identity.getAuthorities()).thenAnswer(i -> List.of(StepUpSsoCaller.STEP_UP_ELIGIBLE));
 
         Authentication enriched = StepUpSsoCaller.enrich(caller, GROUP, StepUpAuthority.ofPresentedToken(TOKEN));
 
         assertEquals(2, enriched.getAuthorities().size());
+        // SBN deprecates the caller-level authorities, and logs a warning when they are read.
+        verify(caller, never()).getAuthorities();
+    }
+
+    @Test
+    public void authoritiesOfARawCallerAvoidTheDeprecatedLookup() {
+        SsoCaller caller = mock(SsoCaller.class);
+        CallerIdentity identity = mock(CallerIdentity.class);
+        when(caller.getInitial()).thenReturn(identity);
+        when(identity.getAuthorities()).thenAnswer(i -> List.of(StepUpSsoCaller.STEP_UP_ELIGIBLE));
+
+        assertEquals(List.of(StepUpSsoCaller.STEP_UP_ELIGIBLE), List.copyOf(StepUpSsoCaller.authoritiesOf(caller)));
+        verify(caller, never()).getAuthorities();
+    }
+
+    @Test
+    public void authoritiesOfOtherAuthenticationsAreTheirOwn() {
+        Authentication other = new TestingAuthenticationToken("alice", null, "ROLE_X");
+
+        assertEquals("ROLE_X", StepUpSsoCaller.authoritiesOf(other).iterator().next().getAuthority());
+    }
+
+    @Test
+    public void callerWithoutAnInitialIdentityHasNoAuthorities() {
+        SsoCaller caller = mock(SsoCaller.class);
+
+        assertTrue(StepUpSsoCaller.authoritiesOf(caller).isEmpty());
     }
 
     @Test

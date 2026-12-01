@@ -21,7 +21,8 @@ import java.util.Optional;
  * An {@link SsoCaller} with the Netflix step-up authorities added.
  *
  * <p>It passes every method through to the original caller, so code that needs an {@code SsoCaller} keeps
- * working. It changes only {@link #getAuthorities()}. It adds these authorities:</p>
+ * working. It changes only {@link #getAuthorities()}. That method starts from the initial identity's
+ * authorities, because SBN deprecates the authorities of the caller itself. It adds these authorities:</p>
  * <ul>
  *   <li>{@link #STEP_UP_ELIGIBLE}, if the initial user is in the step-up eligibility group;</li>
  *   <li>{@link StepUpAuthority}, if the request or message presented a step-up token.</li>
@@ -115,9 +116,30 @@ public final class StepUpSsoCaller implements SsoCaller {
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        List<GrantedAuthority> all = new ArrayList<>(delegate.getAuthorities());
+        List<GrantedAuthority> all = new ArrayList<>(initialAuthorities(delegate));
         all.addAll(addedAuthorities);
         return Collections.unmodifiableList(all);
+    }
+
+    /**
+     * Returns the authorities of any authentication, without the deprecated SBN caller-level lookup.
+     *
+     * <p>For an {@code SsoCaller} that is not enriched, it returns the initial identity's authorities. SBN's
+     * caller-level {@code getAuthorities()} returns the same set, but logs a deprecation warning.</p>
+     */
+    public static Collection<? extends GrantedAuthority> authoritiesOf(Authentication authentication) {
+        if (authentication instanceof SsoCaller caller && !(caller instanceof StepUpSsoCaller)) {
+            return initialAuthorities(caller);
+        }
+        return authentication.getAuthorities();
+    }
+
+    private static Collection<? extends GrantedAuthority> initialAuthorities(SsoCaller caller) {
+        CallerIdentity initial = caller.getInitial();
+        if (initial == null || initial.getAuthorities() == null) {
+            return List.of();
+        }
+        return initial.getAuthorities();
     }
 
     @Override
