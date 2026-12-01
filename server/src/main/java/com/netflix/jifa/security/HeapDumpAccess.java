@@ -139,11 +139,13 @@ public class HeapDumpAccess {
 
     private static boolean isStepUpEligible(Authentication authentication) {
         String eligible = StepUpSsoCaller.STEP_UP_ELIGIBLE.getAuthority();
-        return authentication.getAuthorities().stream().map(GrantedAuthority::getAuthority).anyMatch(eligible::equals);
+        return StepUpSsoCaller.authoritiesOf(authentication).stream()
+                              .map(GrantedAuthority::getAuthority)
+                              .anyMatch(eligible::equals);
     }
 
     private static Optional<StepUpAuthority> stepUpAuthorityOf(Authentication authentication) {
-        return authentication.getAuthorities().stream()
+        return StepUpSsoCaller.authoritiesOf(authentication).stream()
                              .filter(StepUpAuthority.class::isInstance)
                              .map(StepUpAuthority.class::cast)
                              .findFirst();

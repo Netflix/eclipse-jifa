@@ -13,6 +13,12 @@ import org.eclipse.jifa.server.service.UserService;
 import org.eclipse.jifa.server.service.impl.netflix.NetflixGandalfUserAccessService;
 import org.eclipse.jifa.server.service.impl.netflix.PathLookupService;
 import org.eclipse.jifa.server.service.impl.netflix.ReadAheadService;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.logging.log4j.core.LoggerContext;
+import org.apache.logging.log4j.core.appender.AbstractAppender;
+import org.apache.logging.log4j.core.config.Property;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,7 +54,10 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -256,11 +265,14 @@ public class TestAuthorizationBoundary {
     public void restDenyIs401AccessDenied() throws Exception {
         gandalfDenies();
 
-        HttpResponse<String> response = rest("alice@example.com", null);
+        List<String> errors = new CopyOnWriteArrayList<>();
+        HttpResponse<String> response = withErrorLogCapture(errors, () -> rest("alice@example.com", null));
 
         assertEquals(401, response.statusCode());
         assertEquals("ACCESS_DENIED", errorCode(response.body()));
         Mockito.verifyNoInteractions(readAheadService);
+        // An ordinary denial is an expected outcome, not an error.
+        assertEquals(List.of(), errors);
     }
 
     @Test
@@ -314,9 +326,11 @@ public class TestAuthorizationBoundary {
     public void fileViewDenyIs401AccessDenied() throws Exception {
         gandalfDenies();
 
-        HttpResponse<String> response = restFileView("alice@example.com", null);
+        List<String> errors = new CopyOnWriteArrayList<>();
+        HttpResponse<String> response = withErrorLogCapture(errors, () -> restFileView("alice@example.com", null));
 
         assertEquals(401, response.statusCode());
+        assertEquals(List.of(), errors);
         assertEquals("ACCESS_DENIED", errorCode(response.body()));
         Mockito.verifyNoInteractions(readAheadService);
     }
@@ -425,6 +439,27 @@ public class TestAuthorizationBoundary {
     }
 
     // ---- helpers ----
+
+    /** Runs the call, and collects the ERROR log messages that it writes. */
+    private static <T> T withErrorLogCapture(List<String> errors, Callable<T> call) throws Exception {
+        AbstractAppender capture = new AbstractAppender("boundary-error-capture", null, null, true, Property.EMPTY_ARRAY) {
+            @Override
+            public void append(LogEvent event) {
+                errors.add(event.getLoggerName() + " " + event.getMessage().getFormattedMessage());
+            }
+        };
+        capture.start();
+        LoggerContext context = (LoggerContext) LogManager.getContext(false);
+        context.getConfiguration().getRootLogger().addAppender(capture, Level.ERROR, null);
+        context.updateLoggers();
+        try {
+            return call.call();
+        } finally {
+            context.getConfiguration().getRootLogger().removeAppender(capture.getName());
+            context.updateLoggers();
+            capture.stop();
+        }
+    }
 
     /** Outcome 1: Gandalf allows the user. */
     private void allow() throws Exception {
