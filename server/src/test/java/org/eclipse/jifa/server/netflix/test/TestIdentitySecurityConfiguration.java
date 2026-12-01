@@ -53,6 +53,13 @@ public class TestIdentitySecurityConfiguration {
 
     static class TestIdentityFilter extends OncePerRequestFilter {
 
+        // An async result, such as a CompletableFuture from the analysis API, completes in an async dispatch.
+        // Spring Security checks that dispatch again, so the test identity must be set there too.
+        @Override
+        protected boolean shouldNotFilterAsyncDispatch() {
+            return false;
+        }
+
         @Override
         protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
                 throws ServletException, IOException {
