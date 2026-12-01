@@ -19,6 +19,8 @@ import java.io.IOException;
  * <p>It runs before the upstream {@code GlobalExceptionHandler}, which handles every other exception. The body
  * has the upstream format, so the frontend reads it unchanged.</p>
  * <ul>
+ *   <li>{@link HeapDumpAccessDeniedException}: 401 with {@code ACCESS_DENIED}. The upstream handler returns the
+ *       same response, but logs a denial as an error with a stack trace.</li>
  *   <li>{@link StepUpRequiredException}: 403 with {@code ACCESS_DENIED_STEPUP} and the Stairmaster message.</li>
  *   <li>A Spring {@link AccessDeniedException}: 401 with {@code ACCESS_DENIED}. {@link HeapDumpAccess} does not
  *       throw it, but method security can.</li>
@@ -28,6 +30,13 @@ import java.io.IOException;
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @Slf4j
 public class NetflixExceptionHandler implements Ordered {
+
+    @ExceptionHandler(HeapDumpAccessDeniedException.class)
+    public void handleHeapDumpAccessDenied(HeapDumpAccessDeniedException e, HttpServletResponse response)
+            throws IOException {
+        log.info("heap dump access denied: {}", e.getMessage());
+        write(response, HttpServletResponse.SC_UNAUTHORIZED, e);
+    }
 
     @ExceptionHandler(StepUpRequiredException.class)
     public void handleStepUpRequired(StepUpRequiredException e, HttpServletResponse response) throws IOException {
