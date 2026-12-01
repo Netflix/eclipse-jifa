@@ -55,6 +55,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -119,6 +120,9 @@ public class TestAuthorizationBoundary {
     }
 
     private static final String UNIQUE_NAME = "s3!i-0123abcd!5f0c6e2a-1111-2222-3333-444455556666!1234";
+
+    /** A second dump, on another instance, so that it needs a step-up token with another scope. */
+    private static final String UNIQUE_NAME_B = "s3!i-0456efab!7a1d9b3c-1111-2222-3333-444455556666!5678";
 
 
     private static final String TOKEN = "header.payload.signature";
@@ -396,6 +400,37 @@ public class TestAuthorizationBoundary {
         }
     }
 
+    // ---- STOMP step-up token isolation ----
+
+    @Test
+    public void stompSessionsOfOneUserKeepTheirOwnStepUpTokens() throws Exception {
+        stepUpAcceptsOnly(Map.of("instanceId:i-0123abcd", "token-for-a", "instanceId:i-0456efab", "token-for-b"));
+
+        try (Stomp a = stomp("admin@example.com", adminGroup); Stomp b = stomp("admin@example.com", adminGroup)) {
+            // Both sessions are open at the same time, with tokens for different dumps.
+            assertEquals("UNSUPPORTED_API", errorCode(a.send("token-for-a", UNIQUE_NAME).body()));
+            assertEquals("UNSUPPORTED_API", errorCode(b.send("token-for-b", UNIQUE_NAME_B).body()));
+            assertEquals("UNSUPPORTED_API", errorCode(a.send("token-for-a", UNIQUE_NAME).body()));
+
+            // A token does not open the other dump.
+            assertEquals("ACCESS_DENIED_STEPUP", errorCode(a.send("token-for-a", UNIQUE_NAME_B).body()));
+            assertEquals("ACCESS_DENIED_STEPUP", errorCode(b.send("token-for-b", UNIQUE_NAME).body()));
+        }
+    }
+
+    @Test
+    public void stompSendWithoutATokenDoesNotSeeAConnectToken() throws Exception {
+        stepUpAcceptsOnly(Map.of("instanceId:i-0123abcd", "token-for-a"));
+
+        try (Stomp withConnectToken = stomp("admin@example.com", adminGroup, "token-for-a");
+             Stomp other = stomp("admin@example.com", adminGroup)) {
+            // Only a token on the SEND frame counts. A token on CONNECT never applies, in any session.
+            assertEquals("ACCESS_DENIED_STEPUP", errorCode(other.send(null).body()));
+            assertEquals("ACCESS_DENIED_STEPUP", errorCode(withConnectToken.send(null).body()));
+            assertEquals("UNSUPPORTED_API", errorCode(withConnectToken.send("token-for-a").body()));
+        }
+    }
+
     @Test
     public void stompRejectedStepUpTokenIsErrorFrameWithMessageUnchanged() throws Exception {
         stepUpRequired();
@@ -482,6 +517,35 @@ public class TestAuthorizationBoundary {
         gandalfAnswers(false);
     }
 
+    /**
+     * Gandalf denies, and Stairmaster accepts a token only for its own scope. Each call to {@code requireStepUp}
+     * gets its own requirement, as with the real library.
+     */
+    private void stepUpAcceptsOnly(Map<String, String> tokenByScope) throws Exception {
+        gandalfAnswers(false);
+        Mockito.when(stepUpEnforcer.requireStepUp()).thenAnswer(call -> {
+            AtomicReference<String> scope = new AtomicReference<>();
+            AtomicReference<String> token = new AtomicReference<>();
+            StepUpEnforcer.StepUpEnforcement requirement = Mockito.mock(StepUpEnforcer.StepUpEnforcement.class);
+            Mockito.when(requirement.withScopes(anyString())).thenAnswer(i -> {
+                scope.set(i.getArgument(0));
+                return requirement;
+            });
+            Mockito.when(requirement.withMaxLifetime(any())).thenReturn(requirement);
+            Mockito.when(requirement.withStepUpToken(any())).thenAnswer(i -> {
+                token.set(i.getArgument(0));
+                return requirement;
+            });
+            Mockito.doAnswer(i -> {
+                if (token.get() == null || !token.get().equals(tokenByScope.get(scope.get()))) {
+                    throw new StepUpEnforcementException(STEP_UP_URL, new JsonObject());
+                }
+                return null;
+            }).when(requirement).enforce();
+            return requirement;
+        });
+    }
+
     private void gandalfAnswers(boolean allowed) throws Exception {
         Mockito.when(gandalf.isAuthorized(eq(authPolicyPrefix + "myapp"), any(JsonObject.class), isNull()))
                .thenAnswer(invocation -> {
@@ -502,10 +566,14 @@ public class TestAuthorizationBoundary {
     }
 
     private static String requestBody() {
+        return requestBody(UNIQUE_NAME);
+    }
+
+    private static String requestBody(String target) {
         JsonObject body = new JsonObject();
         body.addProperty(Constant.ANALYSIS_API_REQUEST_NAMESPACE_KEY, "heap-dump");
         body.addProperty(Constant.ANALYSIS_API_REQUEST_API_KEY, "no-such-api");
-        body.addProperty(Constant.ANALYSIS_API_REQUEST_TARGET_KEY, UNIQUE_NAME);
+        body.addProperty(Constant.ANALYSIS_API_REQUEST_TARGET_KEY, target);
         return body.toString();
     }
 
@@ -551,6 +619,13 @@ public class TestAuthorizationBoundary {
     }
 
     private Stomp stomp(String user, String groups) throws Exception {
+        return stomp(user, groups, null);
+    }
+
+    /**
+     * @param connectStepUpToken a step-up token to send on the STOMP {@code CONNECT} frame, or {@code null}
+     */
+    private Stomp stomp(String user, String groups, String connectStepUpToken) throws Exception {
         WebSocketStompClient client = new WebSocketStompClient(new StandardWebSocketClient());
         // Send and receive raw JSON bytes, whatever the content type.
         client.setMessageConverter(new ByteArrayMessageConverter() {
@@ -563,9 +638,13 @@ public class TestAuthorizationBoundary {
         WebSocketHttpHeaders headers = groups == null
                                        ? TestIdentity.handshakeHeaders(user)
                                        : TestIdentity.handshakeHeaders(user, groups);
+        StompHeaders connect = new StompHeaders();
+        if (connectStepUpToken != null) {
+            connect.set(StepUpConstants.STEP_UP_AUTHENTICATION_HEADER_NAME, connectStepUpToken);
+        }
         StompSession session = client
-                .connectAsync(String.format("ws://localhost:%d/%s", port, Constant.STOMP_ENDPOINT), headers,
-                              new StompSessionHandlerAdapter() {})
+                .connectAsync(URI.create(String.format("ws://localhost:%d/%s", port, Constant.STOMP_ENDPOINT)), headers,
+                              connect, new StompSessionHandlerAdapter() {})
                 .get(10, TimeUnit.SECONDS);
         return new Stomp(session);
     }
@@ -611,6 +690,10 @@ public class TestAuthorizationBoundary {
         }
 
         Frame send(String stepUpToken) throws InterruptedException {
+            return send(stepUpToken, UNIQUE_NAME);
+        }
+
+        Frame send(String stepUpToken, String target) throws InterruptedException {
             StompHeaders headers = new StompHeaders();
             headers.setDestination(Constant.STOMP_APPLICATION_DESTINATION_PREFIX + "/" + Constant.STOMP_ANALYSIS_API_MAPPING);
             headers.set(Constant.STOMP_ANALYSIS_API_REQUEST_ID_KEY, UUID.randomUUID().toString());
@@ -618,7 +701,7 @@ public class TestAuthorizationBoundary {
             if (stepUpToken != null) {
                 headers.set(StepUpConstants.STEP_UP_AUTHENTICATION_HEADER_NAME, stepUpToken);
             }
-            session.send(headers, requestBody().getBytes(StandardCharsets.UTF_8));
+            session.send(headers, requestBody(target).getBytes(StandardCharsets.UTF_8));
             Frame frame = frames.poll(10, TimeUnit.SECONDS);
             assertNotNull(frame, "no reply frame");
             return frame;

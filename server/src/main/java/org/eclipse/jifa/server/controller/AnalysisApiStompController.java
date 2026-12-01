@@ -20,7 +20,6 @@ import org.eclipse.jifa.server.domain.dto.AnalysisApiStompResponseMessage;
 import org.eclipse.jifa.server.domain.exception.ElasticWorkerNotReadyException;
 import org.eclipse.jifa.server.enums.Role;
 import org.eclipse.jifa.server.service.AnalysisApiService;
-import org.eclipse.jifa.server.service.impl.netflix.NetflixGandalfUserAccessService;
 import org.eclipse.jifa.server.util.ControllerUtil;
 import org.slf4j.MDC;
 import org.springframework.messaging.Message;
@@ -37,10 +36,6 @@ import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Controller;
 import org.springframework.util.MimeType;
-import org.springframework.web.context.request.RequestAttributes;
-import org.springframework.web.context.request.RequestContextHolder;
-
-import com.netflix.infosec.stairmaster.enforcement.client.StepUpConstants;
 
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -67,7 +62,6 @@ public class AnalysisApiStompController {
     public CompletableFuture<AnalysisApiStompResponseMessage>
     handleRequest(@Header(name = StompHeaders.CONTENT_TYPE, required = false, defaultValue = Constant.APPLICATION_JSON) String contentType,
                   @Header(name = Constant.STOMP_ANALYSIS_API_REQUEST_ID_KEY, required = false, defaultValue = "") String headerRequestId,
-                  @Header(name = StepUpConstants.STEP_UP_AUTHENTICATION_HEADER_NAME, required = false) String stepUpToken,
                   Message<byte[]> message) {
         // Generate request ID if not provided
         final String requestId;
@@ -80,33 +74,25 @@ public class AnalysisApiStompController {
         MDC.put("requestId", requestId);
         log.debug("Received STOMP analysis request: requestId={}", requestId);
 
+        StompHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
+        assert accessor != null;
+        Authentication auth = (Authentication) accessor.getUser();
+        SecurityContextHolder.getContext().setAuthentication(auth != null ? auth : ANONYMOUS);
+
         try {
-            StompHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
-            assert accessor != null;
-            Authentication auth = (Authentication) accessor.getUser();
-            SecurityContextHolder.getContext().setAuthentication(auth != null ? auth : ANONYMOUS);
-
-            if (stepUpToken != null) {
-                NetflixGandalfUserAccessService.STEP_UP_TOKEN.set(stepUpToken);
-            }
-
-            try {
-                MimeType mimeType = ControllerUtil.checkMimeTypeForStompMessage(contentType);
-                CompletableFuture<AnalysisApiStompResponseMessage> responseMessage = new CompletableFuture<>();
-                apiService.invoke(new AnalysisApiRequest(ControllerUtil.parseArgs(mimeType, message.getPayload())))
-                        .whenComplete((r, t) -> {
-                            if (t == null) {
-                                responseMessage.complete(new AnalysisApiStompResponseMessage(requestId, r, null));
-                            } else {
-                                responseMessage.complete(new AnalysisApiStompResponseMessage(requestId, null, t));
-                            }
-                        });
-                return responseMessage;
-            } finally {
-                SecurityContextHolder.getContext().setAuthentication(null);
-                NetflixGandalfUserAccessService.STEP_UP_TOKEN.remove();
-            }
+            MimeType mimeType = ControllerUtil.checkMimeTypeForStompMessage(contentType);
+            CompletableFuture<AnalysisApiStompResponseMessage> responseMessage = new CompletableFuture<>();
+            apiService.invoke(new AnalysisApiRequest(ControllerUtil.parseArgs(mimeType, message.getPayload())))
+                      .whenComplete((r, t) -> {
+                          if (t == null) {
+                              responseMessage.complete(new AnalysisApiStompResponseMessage(requestId, r, null));
+                          } else {
+                              responseMessage.complete(new AnalysisApiStompResponseMessage(requestId, null, t));
+                          }
+                      });
+            return responseMessage;
         } finally {
+            SecurityContextHolder.getContext().setAuthentication(null);
             MDC.remove("requestId");
         }
     }
