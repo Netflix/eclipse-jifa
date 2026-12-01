@@ -65,6 +65,9 @@ public class TestStepUpWiring {
     @Autowired
     private SsoCallerResolver ssoCallerResolver;
 
+    @Autowired
+    private org.eclipse.jifa.server.service.UserService userService;
+
     @Value("${fc.adminGroup}")
     private String adminGroup;
 
@@ -116,6 +119,19 @@ public class TestStepUpWiring {
                            + " at order " + ((Ordered) registration).getOrder());
             }
         }
+    }
+
+    /**
+     * The Netflix user service replaces the upstream one wherever a {@code UserService} is injected.
+     */
+    @Test
+    public void netflixUserServiceIsThePrimaryUserService() {
+        assertInstanceOf(com.netflix.jifa.security.NetflixUserService.class, userService);
+
+        SecurityContextHolder.getContext().setAuthentication(TestIdentity.caller("admin@example.com", adminGroup));
+        assertEquals("admin@example.com", userService.getCurrentUser().getName());
+        assertTrue(userService.getCurrentUser().isAdmin());
+        assertTrue(userService.getCurrentUserRef().isAdmin());
     }
 
     /**

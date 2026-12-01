@@ -24,9 +24,6 @@ import lombok.extern.slf4j.Slf4j;
 @Component
 @Slf4j
 public class NetflixGandalfUserAccessService {
-    // create a threadlocal to track the Netflix token
-    public static final ThreadLocal<String> STEP_UP_TOKEN = ThreadLocal.withInitial(() -> null);
-
     @Value("${fc.flamecommanderApi}")
     private String flamecommanderApi;
 
