@@ -1,1 +1,2 @@
 com.netflix.jifa.security.NetflixSecurityAutoConfiguration
+com.netflix.jifa.tracing.NetflixTracingAutoConfiguration

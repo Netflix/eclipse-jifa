@@ -10,12 +10,11 @@
  *
  * SPDX-License-Identifier: EPL-2.0
  ********************************************************************************/
-package org.eclipse.jifa.server.controller;
+package org.eclipse.jifa.server.netflix.test;
 
 import com.google.gson.JsonElement;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.jifa.server.Constant;
-import org.eclipse.jifa.server.netflix.test.TestIdentity;
 import org.eclipse.jifa.server.service.AnalysisApiService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,6 +34,10 @@ import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
 
 import java.lang.reflect.Type;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.UUID;
@@ -52,9 +55,15 @@ import static org.springframework.boot.test.context.SpringBootTest.WebEnvironmen
  * Integration tests for MDC request tracing in STOMP/WebSocket requests
  */
 @SuppressWarnings("NullableProblems")
+/**
+ * The request ID reaches the MDC during analysis requests over REST and STOMP.
+ *
+ * <p>The Netflix {@code RequestIdFilter} and {@code RequestIdChannelInterceptor} set it. The real security chain
+ * runs, and only the analysis service is mocked, so the test sees the MDC that the service sees.</p>
+ */
 @Slf4j
 @SpringBootTest(webEnvironment = DEFINED_PORT)
-public class TestMdcStompRequestTracing {
+public class TestRequestIdTracing {
 
     @MockBean
     private AnalysisApiService apiService;
@@ -185,5 +194,37 @@ public class TestMdcStompRequestTracing {
         // Note: Based on the controller code, it defaults to empty string if not provided
         assertNotNull(capturedRequestIdInService.get(),
                       "Request ID should have been generated and set in MDC");
+    }
+
+    @Test
+    public void restRequestIdReachesTheService() throws Exception {
+        assertEquals("rest-request-1", restRequestIdSeenByService("rest-request-1"));
+    }
+
+    @Test
+    public void restRequestIdIsGeneratedWhenMissing() throws Exception {
+        UUID.fromString(restRequestIdSeenByService(null));
+    }
+
+    @Test
+    public void restRequestIdThatCouldInjectLogTextIsReplaced() throws Exception {
+        UUID.fromString(restRequestIdSeenByService("x%0AFAKE"));
+    }
+
+    private String restRequestIdSeenByService(String requestId) throws Exception {
+        HttpRequest.Builder request = HttpRequest
+                .newBuilder(URI.create("http://localhost:" + Constant.DEFAULT_PORT + Constant.HTTP_API_PREFIX
+                                       + Constant.HTTP_ANALYSIS_API_MAPPING))
+                .header("Content-Type", "application/json")
+                .header(TestIdentity.USER_HEADER, TestIdentity.DEFAULT_USER)
+                .POST(HttpRequest.BodyPublishers.ofString(
+                        "{\"namespace\":\"test-namespace\",\"api\":\"test-api\",\"target\":\"test-target\"}"));
+        if (requestId != null) {
+            request.header("X-Request-ID", requestId);
+        }
+        HttpResponse<String> response = HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, response.statusCode(), response.body());
+        assertNotNull(capturedRequestIdInService.get(), "the service saw no request ID");
+        return capturedRequestIdInService.get();
     }
 }
