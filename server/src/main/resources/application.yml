@@ -42,11 +42,12 @@ server:
       - '['
       - ']'
 
+# INFO by default. Turn on DEBUG only for the packages that need it.
 logging:
   level:
-    ROOT: DEBUG
-    org.eclipse.jifa.server: DEBUG
-    org.eclipse.jifa.analysis: DEBUG
+    ROOT: INFO
+    com.netflix.jifa.security: DEBUG
+    org.eclipse.jifa.server.service.impl.netflix: DEBUG
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] [req=%X{requestId}] %-5level %logger{36} - %msg%n"
     file: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] [req=%X{requestId}] %-5level %logger{36} - %msg%n"

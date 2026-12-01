@@ -139,7 +139,6 @@ public class StompConfigurer extends ConfigurationAccessor implements WebSocketM
 
                 if (StompCommand.CONNECT.equals(accessor.getCommand())) {
                     String token = accessor.getFirstNativeHeader(StepUpConstants.STEP_UP_AUTHENTICATION_HEADER_NAME);
-                    log.info("CONNECT step up token: {}", token);
                     if (token != null) {
                         NetflixGandalfUserAccessService.STEP_UP_TOKEN.set(token);
                     } else {
