@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.IOException;
+import java.net.SocketTimeoutException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -36,6 +37,14 @@ public class TestFlameCommanderEventClient {
         FlameCommanderEventClient service = service(503, "");
 
         assertThrows(IOException.class, () -> service.loadEvent(COMMAND));
+    }
+
+    @Test
+    public void timeoutFailsClosed() {
+        FlameCommanderEventClient service = new FlameCommanderEventClient("https://fc.invalid/",
+                url -> { throw new SocketTimeoutException("read timed out"); });
+
+        assertThrows(SocketTimeoutException.class, () -> service.loadEvent(COMMAND));
     }
 
     @Test
