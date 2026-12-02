@@ -19,6 +19,7 @@ import org.eclipse.jifa.common.domain.exception.ErrorCode;
 import org.eclipse.jifa.common.domain.exception.ErrorCodeAccessor;
 import org.eclipse.jifa.common.enums.CommonErrorCode;
 import org.eclipse.jifa.server.Constant;
+import org.eclipse.jifa.server.domain.exception.ErrorDetailsAccessor;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
@@ -29,6 +30,12 @@ public class ErrorUtil {
         JsonObject json = new JsonObject();
         json.addProperty("errorCode", getErrorCodeOf(throwable).name());
         json.addProperty("message", getMessage(throwable));
+        for (Throwable current = throwable; current != null; current = current.getCause()) {
+            if (current instanceof ErrorDetailsAccessor accessor) {
+                json.add("details", accessor.errorDetails());
+                break;
+            }
+        }
         return json.toString().getBytes(Constant.CHARSET);
     }
 

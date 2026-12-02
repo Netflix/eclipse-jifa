@@ -2,6 +2,7 @@ package com.netflix.jifa.security;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.netflix.infosec.stairmaster.enforcement.client.StepUpEnforcementException;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.access.AccessDeniedException;
@@ -31,12 +32,19 @@ public class TestNetflixExceptionHandler {
     public void stepUpIs403WithTheStairmasterMessage() throws Exception {
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        handler.handleStepUpRequired(new StepUpRequiredException("visit https://stairmaster.invalid/x"), response);
+        JsonObject context = new JsonObject();
+        context.addProperty("environment", "test");
+        context.addProperty("origin", "https://jifa.invalid");
+        StepUpEnforcementException challenge = new StepUpEnforcementException("https://stairmaster.invalid/x", context);
+        handler.handleStepUpRequired(new StepUpRequiredException(challenge), response);
 
         assertEquals(403, response.getStatus());
+        assertEquals("application/problem+json", response.getContentType());
         JsonObject body = body(response);
         assertEquals("ACCESS_DENIED_STEPUP", body.get("errorCode").getAsString());
-        assertEquals("visit https://stairmaster.invalid/x", body.get("message").getAsString());
+        assertEquals(challenge.getMessage(), body.get("message").getAsString());
+        assertEquals(JsonParser.parseString(challenge.getResponseBody()).getAsJsonObject().get("type"), body.get("type"));
+        assertEquals(context, body.getAsJsonObject("stepUpContext"));
     }
 
     @Test

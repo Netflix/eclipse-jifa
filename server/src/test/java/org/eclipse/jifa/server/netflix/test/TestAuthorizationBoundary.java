@@ -289,7 +289,24 @@ public class TestAuthorizationBoundary {
         JsonObject body = JsonParser.parseString(response.body()).getAsJsonObject();
         assertEquals("ACCESS_DENIED_STEPUP", body.get("errorCode").getAsString());
         assertEquals(STEP_UP_MESSAGE, body.get("message").getAsString());
+        assertEquals("application/problem+json", response.headers().firstValue("content-type").orElse(""));
+        JsonObject standard = JsonParser.parseString(
+                new StepUpEnforcementException(STEP_UP_URL, stepUpContext()).getResponseBody()).getAsJsonObject();
+        assertEquals(standard.get("type"), body.get("type"));
+        assertEquals(stepUpContext(), body.getAsJsonObject("stepUpContext"));
         Mockito.verifyNoInteractions(readAheadService);
+    }
+
+    @Test
+    public void restRejectedTokenDoesNotAppearInTheChallenge() throws Exception {
+        stepUpRequired();
+
+        HttpResponse<String> response = rest("admin@example.com", adminGroup, TOKEN);
+
+        assertEquals(403, response.statusCode());
+        assertTrue(!response.body().contains(TOKEN));
+        assertEquals(stepUpContext(), JsonParser.parseString(response.body()).getAsJsonObject().getAsJsonObject("stepUpContext"));
+        verify(enforcement).withStepUpToken(TOKEN);
     }
 
     @Test
@@ -349,6 +366,8 @@ public class TestAuthorizationBoundary {
         JsonObject body = JsonParser.parseString(response.body()).getAsJsonObject();
         assertEquals("ACCESS_DENIED_STEPUP", body.get("errorCode").getAsString());
         assertEquals(STEP_UP_MESSAGE, body.get("message").getAsString());
+        assertEquals("application/problem+json", response.headers().firstValue("content-type").orElse(""));
+        assertEquals(stepUpContext(), body.getAsJsonObject("stepUpContext"));
     }
 
     // ---- STOMP ----
@@ -442,6 +461,8 @@ public class TestAuthorizationBoundary {
             JsonObject body = JsonParser.parseString(frame.body()).getAsJsonObject();
             assertEquals("ACCESS_DENIED_STEPUP", body.get("errorCode").getAsString());
             assertEquals(STEP_UP_MESSAGE, body.get("message").getAsString());
+            assertEquals(stepUpContext(), body.getAsJsonObject("details").getAsJsonObject("stepUpContext"));
+            assertTrue(!frame.body().contains(TOKEN));
             verify(enforcement).withStepUpToken(TOKEN);
         }
     }
@@ -455,6 +476,7 @@ public class TestAuthorizationBoundary {
 
             assertEquals("false", frame.success());
             assertEquals("ACCESS_DENIED", errorCode(frame.body()));
+            assertTrue(!JsonParser.parseString(frame.body()).getAsJsonObject().has("details"));
             Mockito.verifyNoInteractions(readAheadService);
         }
     }
@@ -470,6 +492,11 @@ public class TestAuthorizationBoundary {
             JsonObject body = JsonParser.parseString(frame.body()).getAsJsonObject();
             assertEquals("ACCESS_DENIED_STEPUP", body.get("errorCode").getAsString());
             assertEquals(STEP_UP_MESSAGE, body.get("message").getAsString());
+            JsonObject details = body.getAsJsonObject("details");
+            JsonObject standard = JsonParser.parseString(
+                    new StepUpEnforcementException(STEP_UP_URL, stepUpContext()).getResponseBody()).getAsJsonObject();
+            assertEquals(standard.get("type"), details.get("type"));
+            assertEquals(stepUpContext(), details.getAsJsonObject("stepUpContext"));
         }
     }
 
@@ -509,7 +536,16 @@ public class TestAuthorizationBoundary {
     /** Outcomes 3 and 5: Gandalf denies, and Stairmaster rejects the missing or presented token. */
     private void stepUpRequired() throws Exception {
         gandalfAnswers(false);
-        doThrow(new StepUpEnforcementException(STEP_UP_URL, new JsonObject())).when(enforcement).enforce();
+        doThrow(new StepUpEnforcementException(STEP_UP_URL, stepUpContext())).when(enforcement).enforce();
+    }
+
+    private static JsonObject stepUpContext() {
+        JsonObject context = new JsonObject();
+        context.addProperty("environment", "test");
+        context.addProperty("origin", "https://jifa.invalid");
+        context.add("scopes", JsonParser.parseString("[\"instanceId:i-0123abcd\"]"));
+        context.addProperty("maxLifetime", 5400);
+        return context;
     }
 
     /** Outcome 4: Gandalf denies, and Stairmaster accepts the token. */
