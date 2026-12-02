@@ -9,8 +9,8 @@ import com.netflix.infosec.stairmaster.enforcement.client.StepUpEnforcer;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.jifa.common.util.Validate;
 import org.eclipse.jifa.server.service.impl.netflix.InstanceCommand;
-import org.eclipse.jifa.server.service.impl.netflix.NetflixGandalfUserAccessService;
-import org.eclipse.jifa.server.service.impl.netflix.NetflixGandalfUserAccessService.FcEvent;
+import com.netflix.jifa.flamecommander.FlameCommanderEventClient;
+import com.netflix.jifa.flamecommander.FlameCommanderEventClient.FcEvent;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -53,17 +53,17 @@ public class HeapDumpAccess {
 
     private final StepUpEnforcer stepUpEnforcer;
 
-    private final NetflixGandalfUserAccessService flamecommander;
+    private final FlameCommanderEventClient flameCommander;
 
     private final String authPolicyPrefix;
 
     public HeapDumpAccess(AuthorizationClient gandalf,
                           StepUpEnforcer stepUpEnforcer,
-                          NetflixGandalfUserAccessService flamecommander,
+                          FlameCommanderEventClient flameCommander,
                           String authPolicyPrefix) {
         this.gandalf = gandalf;
         this.stepUpEnforcer = stepUpEnforcer;
-        this.flamecommander = flamecommander;
+        this.flameCommander = flameCommander;
         this.authPolicyPrefix = authPolicyPrefix;
     }
 
@@ -107,7 +107,7 @@ public class HeapDumpAccess {
     private FcEvent flamecommanderEvent(InstanceCommand ic) {
         final FcEvent fcEvent;
         try {
-            fcEvent = flamecommander.loadFlamecommanderEvent(ic);
+            fcEvent = flameCommander.loadEvent(ic);
         } catch (IOException e) {
             log.warn("flamecommander api unavailable: {}", e.getMessage());
             return Validate.error(UNAVAILABLE, "flamecommander api unavailable");

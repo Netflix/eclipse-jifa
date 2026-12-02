@@ -9,7 +9,7 @@ import org.apache.logging.log4j.core.appender.AbstractAppender;
 import org.apache.logging.log4j.core.config.Property;
 import org.eclipse.jifa.server.Constant;
 import org.eclipse.jifa.server.service.AnalysisApiService;
-import org.eclipse.jifa.server.service.impl.netflix.NetflixGandalfUserAccessService;
+import com.netflix.jifa.flamecommander.FlameCommanderEventClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -55,7 +55,7 @@ public class TestNoStepUpTokenInLogs {
     private AnalysisApiService apiService;
 
     @MockBean
-    private NetflixGandalfUserAccessService gandalfUserAccessService;
+    private FlameCommanderEventClient gandalfUserAccessService;
 
     @MockBean
     private com.netflix.gandalf.agent.AuthorizationClient gandalfAuthorizationClient;
