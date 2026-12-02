@@ -461,6 +461,8 @@ public class TestAuthorizationBoundary {
             JsonObject body = JsonParser.parseString(frame.body()).getAsJsonObject();
             assertEquals("ACCESS_DENIED_STEPUP", body.get("errorCode").getAsString());
             assertEquals(STEP_UP_MESSAGE, body.get("message").getAsString());
+            assertEquals(stepUpContext(), body.getAsJsonObject("details").getAsJsonObject("stepUpContext"));
+            assertTrue(!frame.body().contains(TOKEN));
             verify(enforcement).withStepUpToken(TOKEN);
         }
     }
@@ -474,6 +476,7 @@ public class TestAuthorizationBoundary {
 
             assertEquals("false", frame.success());
             assertEquals("ACCESS_DENIED", errorCode(frame.body()));
+            assertTrue(!JsonParser.parseString(frame.body()).getAsJsonObject().has("details"));
             Mockito.verifyNoInteractions(readAheadService);
         }
     }
@@ -489,6 +492,11 @@ public class TestAuthorizationBoundary {
             JsonObject body = JsonParser.parseString(frame.body()).getAsJsonObject();
             assertEquals("ACCESS_DENIED_STEPUP", body.get("errorCode").getAsString());
             assertEquals(STEP_UP_MESSAGE, body.get("message").getAsString());
+            JsonObject details = body.getAsJsonObject("details");
+            JsonObject standard = JsonParser.parseString(
+                    new StepUpEnforcementException(STEP_UP_URL, stepUpContext()).getResponseBody()).getAsJsonObject();
+            assertEquals(standard.get("type"), details.get("type"));
+            assertEquals(stepUpContext(), details.getAsJsonObject("stepUpContext"));
         }
     }
 
