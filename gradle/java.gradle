@@ -25,11 +25,23 @@ dependencies {
     testCompileOnly "org.projectlombok:lombok:$lombok_version"
     testAnnotationProcessor "org.projectlombok:lombok:$lombok_version"
 
-    testImplementation 'org.junit.jupiter:junit-jupiter-api:5.9.2'
-    testRuntimeOnly 'org.junit.jupiter:junit-jupiter-engine:5.9.2'
+    testImplementation 'org.junit.jupiter:junit-jupiter-api:6.0.3'
+    testRuntimeOnly 'org.junit.jupiter:junit-jupiter-engine:6.0.3'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:6.0.3'
 
-    testImplementation 'org.mockito:mockito-junit-jupiter:4.8.1'
-    testRuntimeOnly 'org.mockito:mockito-core:4.8.1'
+    testImplementation 'org.mockito:mockito-junit-jupiter:5.23.0'
+    testRuntimeOnly 'org.mockito:mockito-core:5.23.0'
+}
+
+configurations.matching { it.name == 'testRuntimeOnly' }.configureEach {
+    // Gradle's default JVM test suite adds junit-platform-launcher 1.10.0, while Spring Boot 4.1
+    // runs JUnit Platform 6. A mixed platform fails discovery with "OutputDirectoryCreator not
+    // available". The injected dependency outranks both force and substitution, so drop it here.
+    withDependencies { deps ->
+        deps.removeIf {
+            it.group == 'org.junit.platform' && it.name == 'junit-platform-launcher' && it.version == '1.10.0'
+        }
+    }
 }
 
 java {

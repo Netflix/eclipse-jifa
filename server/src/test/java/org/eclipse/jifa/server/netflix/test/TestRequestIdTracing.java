@@ -22,7 +22,7 @@ import org.mockito.Mockito;
 import org.mockito.stubbing.Answer;
 import org.slf4j.MDC;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.messaging.converter.GsonMessageConverter;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaders;
@@ -65,13 +65,13 @@ import static org.springframework.boot.test.context.SpringBootTest.WebEnvironmen
 @SpringBootTest(webEnvironment = DEFINED_PORT)
 public class TestRequestIdTracing {
 
-    @MockBean
+    @MockitoBean
     private AnalysisApiService apiService;
 
-    @MockBean
+    @MockitoBean
     private com.netflix.jifa.flamecommander.FlameCommanderEventClient gandalfUserAccessService;
 
-    @MockBean
+    @MockitoBean
     private com.netflix.gandalf.agent.AuthorizationClient gandalfAuthorizationClient;
 
     private WebSocketStompClient webSocketStompClient;

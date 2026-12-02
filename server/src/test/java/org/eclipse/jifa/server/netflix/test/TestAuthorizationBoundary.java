@@ -27,7 +27,7 @@ import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.messaging.MessageHeaders;
 import org.springframework.messaging.converter.ByteArrayMessageConverter;
@@ -136,19 +136,19 @@ public class TestAuthorizationBoundary {
     @LocalServerPort
     private int port;
 
-    @MockBean
+    @MockitoBean
     private FlameCommanderEventClient flamecommander;
 
-    @MockBean
+    @MockitoBean
     private AuthorizationClient gandalf;
 
-    @MockBean
+    @MockitoBean
     private StepUpEnforcer stepUpEnforcer;
 
-    @MockBean
+    @MockitoBean
     private PathLookupService pathLookupService;
 
-    @MockBean
+    @MockitoBean
     private ReadAheadService readAheadService;
 
     @Autowired

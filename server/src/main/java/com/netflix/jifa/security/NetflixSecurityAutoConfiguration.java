@@ -16,7 +16,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
-import org.springframework.boot.autoconfigure.security.SecurityProperties;
+import org.springframework.boot.security.autoconfigure.web.servlet.SecurityFilterProperties;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -121,10 +121,14 @@ public class NetflixSecurityAutoConfiguration {
     @Bean
     @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
     public FilterRegistrationBean<StepUpAuthenticationFilter> stepUpAuthenticationFilter(
+            SecurityFilterProperties securityFilterProperties,
             @Value(STEP_UP_ELIGIBILITY_GROUP) String eligibilityGroup) {
         FilterRegistrationBean<StepUpAuthenticationFilter> registration = new FilterRegistrationBean<>(
                 new StepUpAuthenticationFilter(SecurityContextHolder.getContextHolderStrategy(), eligibilityGroup));
-        registration.setOrder(SecurityProperties.DEFAULT_FILTER_ORDER + 1);
+        // The Spring Security chain runs at the configured order. SBN registers its
+        // PerRequestSecurityContextFilter one place later, so the step-up filter takes the next place
+        // and reads a caller context that both have already populated.
+        registration.setOrder(securityFilterProperties.getOrder() + 2);
         return registration;
     }
 

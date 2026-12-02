@@ -12,7 +12,7 @@
  ********************************************************************************/
 plugins {
     id 'application'
-    id "org.springframework.boot" version "3.3.11"
+    id "org.springframework.boot" version "4.1.0"
     id "com.netflix.nebula.jakartaee-migration"
 }
 
@@ -36,8 +36,14 @@ jakartaeeMigration {
     migrate()
 }
 
-// need to rewrite the dependency blitz4j to use the latest
 dependencyManagement {
+    imports {
+        // The SBN BOM aligns every SBN module and its dependencies with Spring Boot 4.1.
+        // Do not set a version on an individual SBN module; the BOM owns those versions.
+        mavenBom 'com.netflix.spring:spring-boot-netflix-bom:4.1.71'
+    }
+
+    // need to rewrite the dependency blitz4j to use the latest
     dependencies {
         dependency 'com.netflix.blitz4j:blitz4j:1.42.0'
     }
@@ -58,11 +64,11 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot'
     implementation 'org.springframework.boot:spring-boot-starter-security'
 
-    implementation 'com.netflix.spring:spring-boot-netflix-sso:3.3.74'
-    implementation 'com.netflix.spring:spring-boot-netflix-sso-authn-embedded:3.3.74'
-    implementation 'com.netflix.spring:spring-boot-netflix-starter-configuration:3.3.74'
-    implementation 'com.netflix.spring:spring-boot-netflix-starter-security:3.3.74'
-    implementation 'com.netflix.spring:spring-boot-netflix-starter-security-authn-embedded:3.3.74'
+    implementation 'com.netflix.spring:spring-boot-netflix-sso'
+    implementation 'com.netflix.spring:spring-boot-netflix-sso-authn-embedded'
+    implementation 'com.netflix.spring:spring-boot-netflix-starter-configuration'
+    implementation 'com.netflix.spring:spring-boot-netflix-starter-security'
+    implementation 'com.netflix.spring:spring-boot-netflix-starter-security-authn-embedded'
 
     implementation 'netflix:gandalf-authz-client:latest.release'
     implementation 'netflix:stairmaster-enforcement-client-spring:latest.release'
@@ -74,7 +80,7 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-webflux'
 
     annotationProcessor "org.springframework.boot:spring-boot-configuration-processor"
-    implementation 'org.springframework.retry:spring-retry'
+    implementation 'org.springframework.retry:spring-retry:2.0.12'
 
     implementation 'io.kubernetes:client-java:20.0.0'
 
@@ -89,6 +95,7 @@ dependencies {
 
     // test
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
 }
 
 tasks.named('test') {

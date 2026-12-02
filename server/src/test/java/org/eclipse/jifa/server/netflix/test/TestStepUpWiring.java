@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.boot.web.servlet.DelegatingFilterProxyRegistrationBean;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.boot.web.servlet.ServletContextInitializer;
@@ -28,6 +28,7 @@ import org.springframework.security.web.FilterChainProxy;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -47,13 +48,13 @@ import static org.springframework.boot.test.context.SpringBootTest.WebEnvironmen
 public class TestStepUpWiring {
 
     // Same mocks as the other full-context STOMP tests, so Spring reuses the cached context.
-    @MockBean
+    @MockitoBean
     private AnalysisApiService apiService;
 
-    @MockBean
+    @MockitoBean
     private FlameCommanderEventClient gandalfUserAccessService;
 
-    @MockBean
+    @MockitoBean
     private com.netflix.gandalf.agent.AuthorizationClient gandalfAuthorizationClient;
 
     @Autowired
@@ -109,14 +110,29 @@ public class TestStepUpWiring {
         assertTrue(proxy.getFilterChains().stream().anyMatch(AppIngressSsoConfigurer.class::isInstance),
                    "SBN's AppIngressSsoConfigurer is not inside springSecurityFilterChain");
 
-        // No authentication filter is registered on its own, outside springSecurityFilterChain.
+        // SBN registers PerRequestSecurityContextFilter outside springSecurityFilterChain. Every such
+        // filter must run before the step-up filter, which reads the caller that they establish.
+        //
+        // XAccessTokenWarningFilter is the one exception. It only logs a warning and counts a metric,
+        // it never reads or writes the security context, and SBN registers it at LOWEST_PRECEDENCE.
+        // Remove it from this set if it ever gains authentication behaviour.
+        Set<String> nonAuthenticatingFilters =
+                Set.of("com.netflix.springboot.sso.ingress.migration.XAccessTokenWarningFilter");
+
         for (ServletContextInitializer initializer : initializers) {
             if (initializer instanceof FilterRegistrationBean<?> registration) {
                 String filter = registration.getFilter().getClass().getName();
-                assertTrue(!filter.startsWith("com.netflix.springboot.sso")
-                           && !filter.startsWith("org.springframework.security"),
-                           "authentication filter registered outside springSecurityFilterChain: " + filter
-                           + " at order " + ((Ordered) registration).getOrder());
+                if (!filter.startsWith("com.netflix.springboot.sso")
+                    && !filter.startsWith("org.springframework.security")) {
+                    continue;
+                }
+                if (nonAuthenticatingFilters.contains(filter)) {
+                    continue;
+                }
+                int order = ((Ordered) registration).getOrder();
+                assertTrue(order < stepUpFilterOrder,
+                           "authentication filter " + filter + " at order " + order
+                           + " must run before the step-up filter at order " + stepUpFilterOrder);
             }
         }
     }

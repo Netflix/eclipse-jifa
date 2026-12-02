@@ -7,7 +7,7 @@ import com.netflix.jifa.flamecommander.FlameCommanderEventClient;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.messaging.simp.stomp.StompSession;
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
 import org.springframework.scheduling.concurrent.ConcurrentTaskScheduler;
@@ -34,13 +34,13 @@ import static org.springframework.boot.test.context.SpringBootTest.WebEnvironmen
 public class TestStompOriginAllowlist {
 
     // Same mocks as the other full-context STOMP tests, so Spring reuses the cached context.
-    @MockBean
+    @MockitoBean
     private AnalysisApiService apiService;
 
-    @MockBean
+    @MockitoBean
     private FlameCommanderEventClient gandalfUserAccessService;
 
-    @MockBean
+    @MockitoBean
     private com.netflix.gandalf.agent.AuthorizationClient gandalfAuthorizationClient;
 
     @Autowired
