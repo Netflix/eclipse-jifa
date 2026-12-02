@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 
 /**
  * Maps the Netflix access denials to REST responses.
@@ -41,7 +42,9 @@ public class NetflixExceptionHandler implements Ordered {
     @ExceptionHandler(StepUpRequiredException.class)
     public void handleStepUpRequired(StepUpRequiredException e, HttpServletResponse response) throws IOException {
         log.info("step-up required: {}", e.getMessage());
-        write(response, HttpServletResponse.SC_FORBIDDEN, e);
+        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+        response.setContentType("application/problem+json");
+        response.getOutputStream().write(e.problemResponse().toString().getBytes(StandardCharsets.UTF_8));
     }
 
     @ExceptionHandler(AccessDeniedException.class)

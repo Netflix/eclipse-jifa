@@ -167,7 +167,7 @@ public class HeapDumpAccess {
             // Every rejection is a new challenge. Stairmaster does not say why it rejects a token.
             log.warn("step-up required: user={}, tokenPresented={}, message={}",
                      authentication.getName(), stepUpAuthorityOf(authentication).isPresent(), e.getMessage());
-            throw new StepUpRequiredException(e.getMessage());
+            throw new StepUpRequiredException(e);
         }
     }
 }
