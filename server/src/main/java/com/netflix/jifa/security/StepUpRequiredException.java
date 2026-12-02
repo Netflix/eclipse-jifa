@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.netflix.infosec.stairmaster.enforcement.client.StepUpEnforcementException;
 import org.eclipse.jifa.common.domain.exception.ErrorCodeException;
+import org.eclipse.jifa.server.domain.exception.ErrorDetailsAccessor;
 
 import java.io.Serial;
 
@@ -13,7 +14,7 @@ import java.io.Serial;
  * <p>It preserves the Stairmaster challenge without retaining the enforcement exception as a cause.
  * REST returns the problem body alongside the existing error code and message.</p>
  */
-public class StepUpRequiredException extends ErrorCodeException {
+public class StepUpRequiredException extends ErrorCodeException implements ErrorDetailsAccessor {
 
     @Serial
     private static final long serialVersionUID = 1L;
@@ -24,6 +25,11 @@ public class StepUpRequiredException extends ErrorCodeException {
         // No cause: the JSON error body takes the message of the deepest cause.
         super(NetflixErrorCode.ACCESS_DENIED_STEPUP, challenge.getMessage());
         this.problemBody = challenge.getResponseBody();
+    }
+
+    @Override
+    public JsonObject errorDetails() {
+        return problemResponse();
     }
 
     JsonObject problemResponse() {
