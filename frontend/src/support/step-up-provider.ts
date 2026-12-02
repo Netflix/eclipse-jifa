@@ -1,9 +1,12 @@
-/** The host replaces this module when it supports step-up authentication. */
-export async function performStepUp(_context: {
+import { performStepUp as performStairmasterStepUp } from '@netflix-internal/stairmaster-frontend';
+
+export async function performStepUp(context: {
   environment: string;
   origin: string;
   scopes: string[];
   maxLifetime?: number;
 }): Promise<string> {
-  throw new Error('Step-up authentication is not available.');
+  const result = await performStairmasterStepUp(context);
+  if (!result.token) throw new Error('Step-up authentication did not return a token.');
+  return result.token;
 }
