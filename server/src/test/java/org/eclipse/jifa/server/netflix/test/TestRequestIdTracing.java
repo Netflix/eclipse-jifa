@@ -69,7 +69,7 @@ public class TestRequestIdTracing {
     private AnalysisApiService apiService;
 
     @MockBean
-    private org.eclipse.jifa.server.service.impl.netflix.NetflixGandalfUserAccessService gandalfUserAccessService;
+    private com.netflix.jifa.flamecommander.FlameCommanderEventClient gandalfUserAccessService;
 
     @MockBean
     private com.netflix.gandalf.agent.AuthorizationClient gandalfAuthorizationClient;

@@ -4,7 +4,7 @@ import com.netflix.gandalf.agent.AuthorizationClient;
 import org.eclipse.jifa.server.Configuration;
 import org.eclipse.jifa.server.configurer.SecurityFilterConfigurer;
 import org.eclipse.jifa.server.service.AnalysisApiService;
-import org.eclipse.jifa.server.service.impl.netflix.NetflixGandalfUserAccessService;
+import com.netflix.jifa.flamecommander.FlameCommanderEventClient;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -31,7 +31,7 @@ public class TestNetflixDefaults {
     private AnalysisApiService apiService;
 
     @MockBean
-    private NetflixGandalfUserAccessService gandalfUserAccessService;
+    private FlameCommanderEventClient gandalfUserAccessService;
 
     @MockBean
     private AuthorizationClient gandalfAuthorizationClient;

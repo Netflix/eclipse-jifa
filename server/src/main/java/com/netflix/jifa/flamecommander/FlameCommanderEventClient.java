@@ -1,12 +1,11 @@
-package org.eclipse.jifa.server.service.impl.netflix;
+package com.netflix.jifa.flamecommander;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonParseException;
 import com.google.gson.annotations.SerializedName;
 import com.netflix.metatron.ipc.security.MetatronSslContext;
+import org.eclipse.jifa.server.service.impl.netflix.InstanceCommand;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
-
 import javax.net.ssl.HttpsURLConnection;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -17,8 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.regex.Pattern;
 
 /** Loads FlameCommander metadata for the heap-dump access decision. */
-@Component
-public class NetflixGandalfUserAccessService {
+public class FlameCommanderEventClient {
     private static final int CONNECT_TIMEOUT_MILLIS = 2_000;
     private static final int READ_TIMEOUT_MILLIS = 5_000;
     private static final Pattern APPLICATION = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,127}");
@@ -26,12 +24,16 @@ public class NetflixGandalfUserAccessService {
     @Value("${fc.flamecommanderApi}")
     private String flamecommanderApi;
 
-    private EventTransport transport = new HttpsEventTransport();
-
-    public NetflixGandalfUserAccessService() {
+    public FlameCommanderEventClient() {
     }
 
-    NetflixGandalfUserAccessService(String flamecommanderApi, EventTransport transport) {
+    public FlameCommanderEventClient(String flamecommanderApi) {
+        this(flamecommanderApi, new HttpsEventTransport());
+    }
+
+    private EventTransport transport = new HttpsEventTransport();
+
+    public FlameCommanderEventClient(String flamecommanderApi, EventTransport transport) {
         this.flamecommanderApi = flamecommanderApi;
         this.transport = transport;
     }
@@ -57,7 +59,7 @@ public class NetflixGandalfUserAccessService {
     }
 
     /** Returns the sole valid event, or null when FC has no matching event. */
-    public FcEvent loadFlamecommanderEvent(InstanceCommand ic) throws IOException {
+    public FcEvent loadEvent(InstanceCommand ic) throws IOException {
         EventTransport.Response response = transport.get(getFcProfileLookupUrl(ic));
         if (response.statusCode() == HttpURLConnection.HTTP_NOT_FOUND) {
             return null;

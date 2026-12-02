@@ -2,7 +2,7 @@ package org.eclipse.jifa.server.netflix.test;
 
 import org.eclipse.jifa.server.Constant;
 import org.eclipse.jifa.server.service.AnalysisApiService;
-import org.eclipse.jifa.server.service.impl.netflix.NetflixGandalfUserAccessService;
+import com.netflix.jifa.flamecommander.FlameCommanderEventClient;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -31,7 +31,7 @@ public class TestIdentitySecurityConfigurationTest {
     private AnalysisApiService apiService;
 
     @MockBean
-    private NetflixGandalfUserAccessService gandalfUserAccessService;
+    private FlameCommanderEventClient gandalfUserAccessService;
 
     @MockBean
     private com.netflix.gandalf.agent.AuthorizationClient gandalfAuthorizationClient;
