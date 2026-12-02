@@ -14,6 +14,7 @@ import type { FileType } from '@/composables/file-types';
 import { useAnalysisStore } from '@/stores/analysis';
 import { useEnv } from '@/stores/env';
 import { showErrorNotification } from '@/support/utils';
+import { requestStepUp, withRestStepUp } from '@/support/step-up';
 import { Client } from '@stomp/stompjs';
 import axios from 'axios';
 // @ts-ignore
@@ -30,26 +31,25 @@ interface ResRej {
   reject: (reason?: any) => void;
   params: any;
   retries: number;
+  stepUpAttempted?: boolean;
+  stepUpToken?: string;
 }
 
 function byAxios(resolve: (req: Requester) => void) {
   resolve({
     request(namespace: string, api: string, target: string, parameters?: object): Promise<any> {
-      const stepUpToken = useAnalysisStore().stepUpToken;
-      let headers: any = {
-        'X-Request-ID': uuidv4()
-      };
-      if (stepUpToken) {
-        headers['net.netflix.stepup.authentication'] = stepUpToken;
-      }
-      return axios
-        .post('/jifa-api/analysis', {
-          namespace,
-          api,
-          target,
-          parameters
-        }, { headers })
-        .then((resp) => resp.data);
+      const analysis = useAnalysisStore();
+      const requestId = uuidv4();
+      return withRestStepUp(
+        token => axios.post('/jifa-api/analysis', { namespace, api, target, parameters }, {
+          headers: {
+            'X-Request-ID': requestId,
+            ...(token ? { 'net.netflix.stepup.authentication': token } : {})
+          }
+        }),
+        analysis.stepUpToken,
+        token => analysis.setStepUpToken(token)
+      ).then((resp) => resp.data);
     },
 
     close() {}
@@ -72,11 +72,6 @@ function byStomp(resolve: (req: Requester) => void) {
     client.connectHeaders['jifa-token'] = token;
   }
 
-  const stepUpToken = useAnalysisStore().stepUpToken;
-  if (stepUpToken) {
-    client.connectHeaders['net.netflix.stepup.authentication'] = stepUpToken;
-  }
-
   client.onConnect = () => {
     client.subscribe(
       '/ud/analysis',
@@ -89,8 +84,22 @@ function byStomp(resolve: (req: Requester) => void) {
           let data = message.body ? JSON.parse(message.body) : null;
           if (success) {
             resRejMap.delete(requestId);
+            if (resRej.stepUpToken) useAnalysisStore().setStepUpToken(resRej.stepUpToken);
             resRej.resolve(data);
           } else {
+            if (data?.errorCode === 'ACCESS_DENIED_STEPUP' && !resRej.stepUpAttempted) {
+              resRej.stepUpAttempted = true;
+              requestStepUp(data.details).then(token => {
+                if (!resRejMap.has(requestId)) return;
+                resRej.stepUpToken = token;
+                resRej.params.headers['net.netflix.stepup.authentication'] = token;
+                client.publish(resRej.params);
+              }).catch(error => {
+                resRejMap.delete(requestId);
+                resRej.reject(error);
+              });
+              return;
+            }
             if (data && data.hasOwnProperty('errorCode')) {
               if (data.errorCode === 'ELASTIC_WORKER_NOT_READY') {
                 if (resRej.retries-- > 0) {
@@ -103,7 +112,7 @@ function byStomp(resolve: (req: Requester) => void) {
             }
 
             resRejMap.delete(requestId);
-            showErrorNotification(data.errorCode, data.message);
+            showErrorNotification(data?.errorCode, data?.message);
             resRej.reject(data);
           }
         }
