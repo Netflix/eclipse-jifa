@@ -20,6 +20,7 @@ import {t} from '@/i18n/i18n';
 import axios, {AxiosError} from 'axios';
 import {useHeaderToolbar} from '@/composables/header-toolbar';
 import {useEnv} from '@/stores/env';
+import {withRestStepUp} from '@/support/step-up';
 
 const props = defineProps<{
   target: string;
@@ -29,7 +30,7 @@ const env = useEnv();
 const route = useRoute();
 const analysis = useAnalysisStore();
 analysis.setTarget(route.meta.fileType as FileType, props.target);
-analysis.setStepUpToken(route.query.token as string);
+analysis.setStepUpToken(null);
 
 const toolBarComponent = toRaw(analysis.fileType?.toolBarComponent);
 const setupComponent = toRaw(analysis.fileType?.setupComponent);
@@ -123,19 +124,8 @@ function pollProgress() {
 }
 
 function handleError(e?) {
-  // check if error is a 403, we might do a step-up auth
-  if (e instanceof AxiosError && e?.response?.status === 403) {
-    let message = e.response?.data?.message;
-    let words = message.split(' ');
-
-    // replace 10th word from message, split by spaces
-    let target = words[9] + "&redirect=" + window.location.href;
-    window.location.href = target;
-    words[9] = target;
-
-    log.value = words.join(' ');
-  } else if (e instanceof AxiosError) {
-    log.value = e.response?.data?.message ? e.response.data.message : e;
+  if (e instanceof AxiosError) {
+    log.value = e.response?.data?.message || e.message;
   } else if (e.message) {
     log.value = e.message;
   } else if (e) {
@@ -167,10 +157,13 @@ onMounted(() => {
   window.addEventListener('beforeunload', beforeWindowUnload);
 
   analysis.setPhase(Phase.INIT);
-  const headers = { headers: { 'net.netflix.stepup.authentication': analysis.stepUpToken } };
-
-  axios
-    .get(`/jifa-api/files/${props.target}`, headers)
+  withRestStepUp(
+    token => axios.get(`/jifa-api/files/${props.target}`, {
+      headers: token ? { 'net.netflix.stepup.authentication': token } : {}
+    }),
+    analysis.stepUpToken,
+    token => analysis.setStepUpToken(token)
+  )
     .then((resp) => {
       let id = resp.data.id as number;
       let filename = resp.data.originalName as string;
