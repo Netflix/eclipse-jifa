@@ -186,7 +186,7 @@ public class TestHeapDumpAccess {
     public void flamecommanderErrorFailsClosed() throws Exception {
         when(flamecommander.loadFlamecommanderEvent(any())).thenThrow(new IOException("connection refused"));
 
-        assertErrorCode(ServerErrorCode.FILE_NOT_FOUND, caller(true, null));
+        assertErrorCode(ServerErrorCode.UNAVAILABLE, caller(true, null));
         verify(gandalf, never()).isAuthorized(anyString(), any(JsonObject.class), any());
     }
 

@@ -109,8 +109,8 @@ public class HeapDumpAccess {
         try {
             fcEvent = flamecommander.loadFlamecommanderEvent(ic);
         } catch (IOException e) {
-            log.error("flamecommander api error, sending error", e);
-            return Validate.error(FILE_NOT_FOUND, "flamecommander api error: " + e.getMessage());
+            log.warn("flamecommander api unavailable: {}", e.getMessage());
+            return Validate.error(UNAVAILABLE, "flamecommander api unavailable");
         }
         log.debug("flamecommander ic: {} received event: {}", ic, fcEvent);
         Validate.notNull(fcEvent, FILE_NOT_FOUND,

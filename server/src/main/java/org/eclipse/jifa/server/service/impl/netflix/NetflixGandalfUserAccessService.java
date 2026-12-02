@@ -1,31 +1,40 @@
 package org.eclipse.jifa.server.service.impl.netflix;
 
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.net.URL;
-
-import javax.net.ssl.HttpsURLConnection;
-
+import com.google.gson.Gson;
+import com.google.gson.JsonParseException;
+import com.google.gson.annotations.SerializedName;
+import com.netflix.metatron.ipc.security.MetatronSslContext;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-import com.google.gson.Gson;
-import com.google.gson.annotations.SerializedName;
-import com.netflix.metatron.ipc.security.MetatronSslContext;
+import javax.net.ssl.HttpsURLConnection;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.regex.Pattern;
 
-import lombok.extern.slf4j.Slf4j;
-
-/**
- * Looks up the FlameCommander event of a heap dump.
- *
- * <p>{@code com.netflix.jifa.security.HeapDumpAccess} makes the access decision. This class only supplies the
- * FlameCommander metadata.</p>
- */
+/** Loads FlameCommander metadata for the heap-dump access decision. */
 @Component
-@Slf4j
 public class NetflixGandalfUserAccessService {
+    private static final int CONNECT_TIMEOUT_MILLIS = 2_000;
+    private static final int READ_TIMEOUT_MILLIS = 5_000;
+    private static final Pattern APPLICATION = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,127}");
+
     @Value("${fc.flamecommanderApi}")
     private String flamecommanderApi;
+
+    private EventTransport transport = new HttpsEventTransport();
+
+    public NetflixGandalfUserAccessService() {
+    }
+
+    NetflixGandalfUserAccessService(String flamecommanderApi, EventTransport transport) {
+        this.flamecommanderApi = flamecommanderApi;
+        this.transport = transport;
+    }
 
     public static class FcEvent {
         @SerializedName("account_id")
@@ -41,31 +50,64 @@ public class NetflixGandalfUserAccessService {
         public void setApplication(String application) {
             this.application = application;
         }
-
-        @Override
-        public String toString() {
-            return "FcEvent{" +
-                "accountId='" + accountId + '\'' +
-                ", application='" + application + '\'' +
-                ", stack='" + stack + '\'' +
-                ", region='" + region + '\'' +
-                '}';
-        }
     }
 
     String getFcProfileLookupUrl(InstanceCommand ic) {
-        return flamecommanderApi + "api/jifa/fc-event/" + ic.instanceId + "/" + ic.commandId;
+        return flamecommanderApi + "api/jifa/fc-event/" + ic.instanceId() + "/" + ic.commandId();
     }
 
-    /**
-     * @return the event, or {@code null} if FlameCommander returns no event or several events
-     */
+    /** Returns the sole valid event, or null when FC has no matching event. */
     public FcEvent loadFlamecommanderEvent(InstanceCommand ic) throws IOException {
-        final String eventUrl = getFcProfileLookupUrl(ic);
-        HttpsURLConnection connection = (HttpsURLConnection) new URL(eventUrl).openConnection();
-        connection.setSSLSocketFactory(MetatronSslContext.forClient("flamecommander").getSocketFactory());
-        connection.setHostnameVerifier((hostname, session) -> true);
-        FcEvent[] events = new Gson().fromJson(new InputStreamReader(connection.getInputStream()), FcEvent[].class);
-        return (events.length == 1) ? events[0] : null;
+        EventTransport.Response response = transport.get(getFcProfileLookupUrl(ic));
+        if (response.statusCode() == HttpURLConnection.HTTP_NOT_FOUND) {
+            return null;
+        }
+        if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            throw new IOException("FlameCommander returned HTTP " + response.statusCode());
+        }
+
+        final FcEvent[] events;
+        try {
+            events = new Gson().fromJson(response.body(), FcEvent[].class);
+        } catch (JsonParseException | IllegalStateException e) {
+            throw new IOException("FlameCommander returned malformed JSON", e);
+        }
+        if (events == null || events.length != 1 || events[0] == null
+            || events[0].application == null || !APPLICATION.matcher(events[0].application).matches()) {
+            throw new IOException("FlameCommander returned an invalid event");
+        }
+        return events[0];
+    }
+
+    @FunctionalInterface
+    interface EventTransport {
+        Response get(String url) throws IOException;
+
+        record Response(int statusCode, String body) { }
+    }
+
+    private static final class HttpsEventTransport implements EventTransport {
+        @Override
+        public Response get(String url) throws IOException {
+            HttpsURLConnection connection = (HttpsURLConnection) new URL(url).openConnection();
+            connection.setConnectTimeout(CONNECT_TIMEOUT_MILLIS);
+            connection.setReadTimeout(READ_TIMEOUT_MILLIS);
+            connection.setSSLSocketFactory(MetatronSslContext.forClient("flamecommander").getSocketFactory());
+            // MetatronSslContext's application-name verifier remains the server identity check.
+            connection.setHostnameVerifier((hostname, session) -> true);
+            try {
+                int status = connection.getResponseCode();
+                if (status < 200 || status >= 300) {
+                    return new Response(status, "");
+                }
+                try (InputStreamReader reader = new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8);
+                     BufferedReader buffered = new BufferedReader(reader)) {
+                    return new Response(status, buffered.lines()
+                            .reduce("", (left, right) -> left.isEmpty() ? right : left + "\n" + right));
+                }
+            } finally {
+                connection.disconnect();
+            }
+        }
     }
 }
