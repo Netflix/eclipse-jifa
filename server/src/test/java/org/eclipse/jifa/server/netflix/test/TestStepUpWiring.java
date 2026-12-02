@@ -8,7 +8,7 @@ import com.netflix.springboot.sso.caller.SsoCaller;
 import com.netflix.springboot.sso.caller.SsoCallerResolver;
 import com.netflix.springboot.sso.ingress.config.AppIngressSsoConfigurer;
 import org.eclipse.jifa.server.service.AnalysisApiService;
-import org.eclipse.jifa.server.service.impl.netflix.NetflixGandalfUserAccessService;
+import com.netflix.jifa.flamecommander.FlameCommanderEventClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -51,7 +51,7 @@ public class TestStepUpWiring {
     private AnalysisApiService apiService;
 
     @MockBean
-    private NetflixGandalfUserAccessService gandalfUserAccessService;
+    private FlameCommanderEventClient gandalfUserAccessService;
 
     @MockBean
     private com.netflix.gandalf.agent.AuthorizationClient gandalfAuthorizationClient;

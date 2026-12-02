@@ -10,7 +10,7 @@ import com.netflix.infosec.stairmaster.enforcement.client.StepUpEnforcer;
 import com.netflix.jifa.security.StepUpSsoCaller;
 import org.eclipse.jifa.server.Constant;
 import org.eclipse.jifa.server.service.UserService;
-import org.eclipse.jifa.server.service.impl.netflix.NetflixGandalfUserAccessService;
+import com.netflix.jifa.flamecommander.FlameCommanderEventClient;
 import org.eclipse.jifa.server.service.impl.netflix.PathLookupService;
 import org.eclipse.jifa.server.service.impl.netflix.ReadAheadService;
 import org.apache.logging.log4j.Level;
@@ -137,7 +137,7 @@ public class TestAuthorizationBoundary {
     private int port;
 
     @MockBean
-    private NetflixGandalfUserAccessService flamecommander;
+    private FlameCommanderEventClient flamecommander;
 
     @MockBean
     private AuthorizationClient gandalf;
@@ -182,9 +182,9 @@ public class TestAuthorizationBoundary {
         Path dump = Files.writeString(tempDir.resolve("heapdump.hprof"), "not a real dump");
         Mockito.when(pathLookupService.lookupFile(any(), any(), any())).thenReturn(dump);
 
-        NetflixGandalfUserAccessService.FcEvent event = new NetflixGandalfUserAccessService.FcEvent();
+        FlameCommanderEventClient.FcEvent event = new FlameCommanderEventClient.FcEvent();
         event.setApplication("myapp");
-        Mockito.when(flamecommander.loadFlamecommanderEvent(any())).thenReturn(event);
+        Mockito.when(flamecommander.loadEvent(any())).thenReturn(event);
 
         enforcement = Mockito.mock(StepUpEnforcer.StepUpEnforcement.class);
         Mockito.when(stepUpEnforcer.requireStepUp()).thenReturn(enforcement);

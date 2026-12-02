@@ -9,7 +9,7 @@ import org.eclipse.jifa.server.repository.UserRepo;
 import org.eclipse.jifa.server.service.CipherService;
 import org.eclipse.jifa.server.service.JwtService;
 import org.eclipse.jifa.server.service.impl.UserServiceImpl;
-import org.eclipse.jifa.server.service.impl.netflix.NetflixGandalfUserAccessService;
+import com.netflix.jifa.flamecommander.FlameCommanderEventClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -66,15 +66,22 @@ public class NetflixSecurityAutoConfiguration {
         return client;
     }
 
+    @Bean
+    @ConditionalOnMissingBean
+    public FlameCommanderEventClient flameCommanderEventClient(
+            @Value("${fc.flamecommanderApi}") String flameCommanderApi) {
+        return new FlameCommanderEventClient(flameCommanderApi);
+    }
+
     /**
      * The per-dump access decision. {@code @PreAuthorize} expressions call it as {@code @heapDumpAccess}.
      */
     @Bean
     public HeapDumpAccess heapDumpAccess(AuthorizationClient gandalf,
                                          StepUpEnforcer stepUpEnforcer,
-                                         NetflixGandalfUserAccessService flamecommander,
+                                         FlameCommanderEventClient flameCommander,
                                          @Value("${fc.authPolicyPrefix}") String authPolicyPrefix) {
-        return new HeapDumpAccess(gandalf, stepUpEnforcer, flamecommander, authPolicyPrefix);
+        return new HeapDumpAccess(gandalf, stepUpEnforcer, flameCommander, authPolicyPrefix);
     }
 
     /**

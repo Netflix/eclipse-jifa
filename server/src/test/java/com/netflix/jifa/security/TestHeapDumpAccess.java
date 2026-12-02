@@ -12,7 +12,7 @@ import org.eclipse.jifa.common.enums.CommonErrorCode;
 import org.eclipse.jifa.server.enums.ServerErrorCode;
 import org.eclipse.jifa.server.netflix.test.TestIdentity;
 import org.eclipse.jifa.server.service.impl.netflix.InstanceCommand;
-import org.eclipse.jifa.server.service.impl.netflix.NetflixGandalfUserAccessService;
+import com.netflix.jifa.flamecommander.FlameCommanderEventClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -65,7 +65,7 @@ public class TestHeapDumpAccess {
 
     private StepUpEnforcer.StepUpEnforcement enforcement;
 
-    private NetflixGandalfUserAccessService flamecommander;
+    private FlameCommanderEventClient flamecommander;
 
     private HeapDumpAccess access;
 
@@ -80,8 +80,8 @@ public class TestHeapDumpAccess {
         when(enforcement.withMaxLifetime(any())).thenReturn(enforcement);
         when(enforcement.withStepUpToken(any())).thenReturn(enforcement);
 
-        flamecommander = mock(NetflixGandalfUserAccessService.class);
-        when(flamecommander.loadFlamecommanderEvent(any())).thenReturn(fcEvent("myapp"));
+        flamecommander = mock(FlameCommanderEventClient.class);
+        when(flamecommander.loadEvent(any())).thenReturn(fcEvent("myapp"));
 
         access = new HeapDumpAccess(gandalf, stepUpEnforcer, flamecommander, "TEST-POLICY-");
     }
@@ -184,16 +184,16 @@ public class TestHeapDumpAccess {
 
     @Test
     public void flamecommanderErrorFailsClosed() throws Exception {
-        when(flamecommander.loadFlamecommanderEvent(any())).thenThrow(new IOException("connection refused"));
+        when(flamecommander.loadEvent(any())).thenThrow(new IOException("connection refused"));
 
-        assertErrorCode(ServerErrorCode.FILE_NOT_FOUND, caller(true, null));
+        assertErrorCode(ServerErrorCode.UNAVAILABLE, caller(true, null));
         verify(gandalf, never()).isAuthorized(anyString(), any(JsonObject.class), any());
     }
 
     @Test
     public void missingFlamecommanderEventFailsClosed() throws Exception {
-        // loadFlamecommanderEvent returns null for zero or several events.
-        when(flamecommander.loadFlamecommanderEvent(any())).thenReturn(null);
+        // loadEvent returns null for zero or several events.
+        when(flamecommander.loadEvent(any())).thenReturn(null);
 
         assertErrorCode(ServerErrorCode.FILE_NOT_FOUND, caller(true, null));
         verify(gandalf, never()).isAuthorized(anyString(), any(JsonObject.class), any());
@@ -206,7 +206,7 @@ public class TestHeapDumpAccess {
         access.check(UNIQUE_NAME, caller(false, null));
 
         ArgumentCaptor<InstanceCommand> ic = ArgumentCaptor.forClass(InstanceCommand.class);
-        verify(flamecommander).loadFlamecommanderEvent(ic.capture());
+        verify(flamecommander).loadEvent(ic.capture());
         assertEquals(INSTANCE_ID, ic.getValue().instanceId());
         assertEquals(COMMAND_ID, ic.getValue().commandId());
     }
@@ -216,13 +216,13 @@ public class TestHeapDumpAccess {
         ErrorCodeException e = assertThrows(ErrorCodeException.class,
                                             () -> access.check("../../etc/passwd", caller(true, null)));
         assertEquals(CommonErrorCode.ILLEGAL_ARGUMENT, e.getErrorCode());
-        verify(flamecommander, never()).loadFlamecommanderEvent(any());
+        verify(flamecommander, never()).loadEvent(any());
     }
 
     @Test
     public void missingAuthenticationIsAccessDenied() throws Exception {
         assertDenied(HeapDumpAccessDeniedException.class, ServerErrorCode.ACCESS_DENIED, null);
-        verify(flamecommander, never()).loadFlamecommanderEvent(any());
+        verify(flamecommander, never()).loadEvent(any());
         verify(gandalf, never()).isAuthorized(anyString(), any(JsonObject.class), any());
     }
 
@@ -252,8 +252,8 @@ public class TestHeapDumpAccess {
                 .thenReturn(AuthorizationResponse.newBuilder().setAllowed(allowed).build());
     }
 
-    private static NetflixGandalfUserAccessService.FcEvent fcEvent(String application) {
-        NetflixGandalfUserAccessService.FcEvent event = new NetflixGandalfUserAccessService.FcEvent();
+    private static FlameCommanderEventClient.FcEvent fcEvent(String application) {
+        FlameCommanderEventClient.FcEvent event = new FlameCommanderEventClient.FcEvent();
         event.setApplication(application);
         return event;
     }
