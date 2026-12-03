@@ -86,7 +86,14 @@ startScripts.enabled = false
 distTar.enabled = false
 distZip.enabled = false
 
+applicationDefaultJvmArgs = ['--add-opens=java.base/java.lang=ALL-UNNAMED',
+                             '--add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED',
+                             '-Djdk.util.zip.disableZip64ExtraFieldValidation=true']
+
 bootJar {
+    manifest {
+        attributes('Implementation-Title': 'Eclipse Jifa Netflix')
+    }
     archiveFileName = 'jifa-netflix.jar'
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
