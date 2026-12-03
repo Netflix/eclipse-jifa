@@ -1,4 +1,4 @@
-package org.eclipse.jifa.server.netflix.test;
+package com.netflix.jifa.test;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;

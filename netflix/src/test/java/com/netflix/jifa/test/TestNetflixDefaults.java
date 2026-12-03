@@ -1,5 +1,6 @@
-package org.eclipse.jifa.server.netflix.test;
+package com.netflix.jifa.test;
 
+import org.eclipse.jifa.server.Launcher;
 import com.netflix.gandalf.agent.AuthorizationClient;
 import org.eclipse.jifa.server.Configuration;
 import org.eclipse.jifa.server.configurer.SecurityFilterConfigurer;
@@ -23,7 +24,7 @@ import static org.springframework.boot.test.context.SpringBootTest.WebEnvironmen
 /**
  * The Netflix settings from {@code netflix/jifa-defaults.yml} apply in the full application.
  */
-@SpringBootTest(webEnvironment = DEFINED_PORT)
+@SpringBootTest(classes = {Launcher.class, TestIdentitySecurityConfiguration.class}, webEnvironment = DEFINED_PORT)
 public class TestNetflixDefaults {
 
     // Same mocks as the other full-context tests, so Spring reuses the cached context.

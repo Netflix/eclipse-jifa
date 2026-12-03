@@ -2,7 +2,7 @@ package com.netflix.jifa.security;
 
 import com.netflix.springboot.sso.caller.CallerIdentity;
 import com.netflix.springboot.sso.caller.SsoCaller;
-import org.eclipse.jifa.server.netflix.test.TestIdentity;
+import com.netflix.jifa.test.TestIdentity;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;

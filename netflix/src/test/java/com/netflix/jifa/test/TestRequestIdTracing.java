@@ -10,8 +10,9 @@
  *
  * SPDX-License-Identifier: EPL-2.0
  ********************************************************************************/
-package org.eclipse.jifa.server.netflix.test;
+package com.netflix.jifa.test;
 
+import org.eclipse.jifa.server.Launcher;
 import com.google.gson.JsonElement;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.jifa.server.Constant;
@@ -62,7 +63,7 @@ import static org.springframework.boot.test.context.SpringBootTest.WebEnvironmen
  * runs, and only the analysis service is mocked, so the test sees the MDC that the service sees.</p>
  */
 @Slf4j
-@SpringBootTest(webEnvironment = DEFINED_PORT)
+@SpringBootTest(classes = {Launcher.class, TestIdentitySecurityConfiguration.class}, webEnvironment = DEFINED_PORT)
 public class TestRequestIdTracing {
 
     @MockitoBean

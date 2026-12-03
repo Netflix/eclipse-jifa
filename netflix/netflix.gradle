@@ -71,6 +71,9 @@ dependencies {
     implementation 'netflix:gandalf-authz-client:latest.release'
     implementation 'netflix:stairmaster-enforcement-client-spring:latest.release'
     implementation 'com.netflix.nflxe2etokens:nflx-e2etokens-common:0.44.0'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
 }
 
 tasks.named('test') {

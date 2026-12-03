@@ -1,4 +1,4 @@
-package org.eclipse.jifa.server.netflix.test;
+package com.netflix.jifa.test;
 
 import com.netflix.authorizable.context.identity.AuthorizableIdentity;
 import com.netflix.springboot.sso.caller.CallerIdentity;

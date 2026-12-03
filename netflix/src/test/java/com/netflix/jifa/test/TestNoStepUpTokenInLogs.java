@@ -1,5 +1,6 @@
-package org.eclipse.jifa.server.netflix.test;
+package com.netflix.jifa.test;
 
+import org.eclipse.jifa.server.Launcher;
 import com.netflix.infosec.stairmaster.enforcement.client.StepUpConstants;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
@@ -47,7 +48,7 @@ import static org.springframework.boot.test.context.SpringBootTest.WebEnvironmen
  * <p>The test sends a step-up token on a STOMP {@code CONNECT}, on a STOMP {@code SEND}, and on a REST request.
  * It captures every log message at every enabled level, and checks that no message contains the token.</p>
  */
-@SpringBootTest(webEnvironment = DEFINED_PORT)
+@SpringBootTest(classes = {Launcher.class, TestIdentitySecurityConfiguration.class}, webEnvironment = DEFINED_PORT)
 public class TestNoStepUpTokenInLogs {
 
     // Same mocks as the other full-context STOMP tests, so Spring reuses the cached context.

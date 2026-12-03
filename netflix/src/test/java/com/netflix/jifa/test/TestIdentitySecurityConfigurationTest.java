@@ -1,5 +1,6 @@
-package org.eclipse.jifa.server.netflix.test;
+package com.netflix.jifa.test;
 
+import org.eclipse.jifa.server.Launcher;
 import org.eclipse.jifa.server.Constant;
 import org.eclipse.jifa.server.service.AnalysisApiService;
 import com.netflix.jifa.flamecommander.FlameCommanderEventClient;
@@ -23,7 +24,7 @@ import static org.springframework.boot.test.context.SpringBootTest.WebEnvironmen
  * Proves that the test identity chain rejects requests without an identity.
  * Without this check, the STOMP tests could pass against a permissive harness.
  */
-@SpringBootTest(webEnvironment = DEFINED_PORT)
+@SpringBootTest(classes = {Launcher.class, TestIdentitySecurityConfiguration.class}, webEnvironment = DEFINED_PORT)
 public class TestIdentitySecurityConfigurationTest {
 
     // Same mocks as the other full-context tests, so Spring reuses the cached context.

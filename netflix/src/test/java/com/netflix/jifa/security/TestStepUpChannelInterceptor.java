@@ -2,7 +2,7 @@ package com.netflix.jifa.security;
 
 import com.netflix.infosec.stairmaster.enforcement.client.StepUpConstants;
 import com.netflix.springboot.sso.caller.SsoCaller;
-import org.eclipse.jifa.server.netflix.test.TestIdentity;
+import com.netflix.jifa.test.TestIdentity;
 import org.junit.jupiter.api.Test;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;

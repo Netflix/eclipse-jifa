@@ -1,5 +1,6 @@
-package org.eclipse.jifa.server.netflix.test;
+package com.netflix.jifa.test;
 
+import org.eclipse.jifa.server.Launcher;
 import com.netflix.infosec.stairmaster.enforcement.client.StepUpEnforcer;
 import com.netflix.jifa.security.StepUpAuthenticationFilter;
 import com.netflix.jifa.security.StepUpAuthority;
@@ -44,7 +45,7 @@ import static org.springframework.boot.test.context.SpringBootTest.WebEnvironmen
  * chain turns test headers into an {@code SsoCaller}. These tests check the parts that do not depend on the
  * identity source.</p>
  */
-@SpringBootTest(webEnvironment = DEFINED_PORT)
+@SpringBootTest(classes = {Launcher.class, TestIdentitySecurityConfiguration.class}, webEnvironment = DEFINED_PORT)
 public class TestStepUpWiring {
 
     // Same mocks as the other full-context STOMP tests, so Spring reuses the cached context.

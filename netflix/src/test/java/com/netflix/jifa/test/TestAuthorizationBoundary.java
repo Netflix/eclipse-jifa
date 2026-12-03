@@ -1,5 +1,6 @@
-package org.eclipse.jifa.server.netflix.test;
+package com.netflix.jifa.test;
 
+import org.eclipse.jifa.server.Launcher;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.netflix.gandalf.agent.AuthorizationClient;
@@ -97,7 +98,7 @@ import static org.springframework.boot.test.context.SpringBootTest.WebEnvironmen
  * their context open on {@link Constant#DEFAULT_PORT} and the SBN Metatron port, so this class binds
  * free ports instead. JIFA sets the server port from {@code jifa.port}, and that value must be positive.</p>
  */
-@SpringBootTest(webEnvironment = DEFINED_PORT)
+@SpringBootTest(classes = {Launcher.class, TestIdentitySecurityConfiguration.class}, webEnvironment = DEFINED_PORT)
 public class TestAuthorizationBoundary {
 
     private static final int HTTP_PORT = freePort();

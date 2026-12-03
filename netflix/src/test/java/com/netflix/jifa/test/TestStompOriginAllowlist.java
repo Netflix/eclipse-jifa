@@ -1,5 +1,6 @@
-package org.eclipse.jifa.server.netflix.test;
+package com.netflix.jifa.test;
 
+import org.eclipse.jifa.server.Launcher;
 import org.eclipse.jifa.server.Configuration;
 import org.eclipse.jifa.server.Constant;
 import org.eclipse.jifa.server.service.AnalysisApiService;
@@ -30,7 +31,7 @@ import static org.springframework.boot.test.context.SpringBootTest.WebEnvironmen
  * origin instead. Browsers always send an {@code Origin} header on a WebSocket handshake. Non-browser clients usually do not,
  * and Spring checks the origin only when the header is present.</p>
  */
-@SpringBootTest(webEnvironment = DEFINED_PORT)
+@SpringBootTest(classes = {Launcher.class, TestIdentitySecurityConfiguration.class}, webEnvironment = DEFINED_PORT)
 public class TestStompOriginAllowlist {
 
     // Same mocks as the other full-context STOMP tests, so Spring reuses the cached context.

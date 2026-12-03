@@ -25,7 +25,7 @@ logging:
   level:
     ROOT: INFO
     com.netflix.jifa.security: DEBUG
-    org.eclipse.jifa.server.service.impl.netflix: DEBUG
+    com.netflix.jifa.service: DEBUG
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] [req=%X{requestId}] %-5level %logger{36} - %msg%n"
     file: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] [req=%X{requestId}] %-5level %logger{36} - %msg%n"
