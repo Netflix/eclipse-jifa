@@ -1,4 +1,1 @@
 org.eclipse.jifa.autoconfigure.JifaServiceAutoConfiguration
-com.netflix.jifa.service.NetflixJifaServiceAutoConfiguration
-com.netflix.jifa.security.NetflixSecurityAutoConfiguration
-com.netflix.jifa.tracing.NetflixTracingAutoConfiguration

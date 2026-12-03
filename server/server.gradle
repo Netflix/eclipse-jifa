@@ -13,7 +13,6 @@
 plugins {
     id 'application'
     id "org.springframework.boot" version "4.1.0"
-    id "com.netflix.nebula.jakartaee-migration"
 }
 
 apply from: "$rootDir/gradle/java.gradle"
@@ -21,32 +20,6 @@ apply plugin: 'io.spring.dependency-management'
 
 springBoot {
     applicationName = 'jifa'
-}
-
-jakartaeeMigration {
-    includeTransform('com.netflix.archaius:archaius2-api')
-    includeTransform('com.netflix.archaius:archaius2-core')
-    includeTransform('com.netflix.archaius:archaius2-guice')
-    includeTransform('com.netflix.archaius:archaius2-persisted2')
-    includeTransform('netflix:stairmaster-enforcement-client-spring')
-    includeTransform('com.netflix.runtime.metadata:runtime-metadata-client')
-    includeTransform('com.netflix.inject:guice-all')
-    includeTransform('io.sentry:sentry')
-    includeTransform('io.sentry:sentry-spring')
-    migrate()
-}
-
-dependencyManagement {
-    imports {
-        // The SBN BOM aligns every SBN module and its dependencies with Spring Boot 4.1.
-        // Do not set a version on an individual SBN module; the BOM owns those versions.
-        mavenBom 'com.netflix.spring:spring-boot-netflix-bom:4.1.71'
-    }
-
-    // need to rewrite the dependency blitz4j to use the latest
-    dependencies {
-        dependency 'com.netflix.blitz4j:blitz4j:1.42.0'
-    }
 }
 
 dependencies {
@@ -63,16 +36,6 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot'
     implementation 'org.springframework.boot:spring-boot-starter-security'
-
-    implementation 'com.netflix.spring:spring-boot-netflix-sso'
-    implementation 'com.netflix.spring:spring-boot-netflix-sso-authn-embedded'
-    implementation 'com.netflix.spring:spring-boot-netflix-starter-configuration'
-    implementation 'com.netflix.spring:spring-boot-netflix-starter-security'
-    implementation 'com.netflix.spring:spring-boot-netflix-starter-security-authn-embedded'
-
-    implementation 'netflix:gandalf-authz-client:latest.release'
-    implementation 'netflix:stairmaster-enforcement-client-spring:latest.release'
-    implementation 'com.netflix.nflxe2etokens:nflx-e2etokens-common:0.44.0'
 
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-client'
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'

@@ -10,7 +10,7 @@
  *
  * SPDX-License-Identifier: EPL-2.0
  ********************************************************************************/
-package org.eclipse.jifa.server.service.impl.netflix;
+package com.netflix.jifa.service;
 
 import jakarta.annotation.PostConstruct;
 import org.eclipse.jifa.common.util.Validate;

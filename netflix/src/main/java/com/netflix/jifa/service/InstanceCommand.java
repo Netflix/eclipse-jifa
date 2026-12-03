@@ -1,4 +1,4 @@
-package org.eclipse.jifa.server.service.impl.netflix;
+package com.netflix.jifa.service;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;

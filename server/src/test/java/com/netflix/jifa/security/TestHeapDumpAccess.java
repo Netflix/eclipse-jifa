@@ -11,7 +11,7 @@ import org.eclipse.jifa.common.domain.exception.ErrorCodeException;
 import org.eclipse.jifa.common.enums.CommonErrorCode;
 import org.eclipse.jifa.server.enums.ServerErrorCode;
 import org.eclipse.jifa.server.netflix.test.TestIdentity;
-import org.eclipse.jifa.server.service.impl.netflix.InstanceCommand;
+import com.netflix.jifa.service.InstanceCommand;
 import com.netflix.jifa.flamecommander.FlameCommanderEventClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

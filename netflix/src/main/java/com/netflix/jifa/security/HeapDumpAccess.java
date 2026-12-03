@@ -8,7 +8,7 @@ import com.netflix.infosec.stairmaster.enforcement.client.StepUpEnforcementExcep
 import com.netflix.infosec.stairmaster.enforcement.client.StepUpEnforcer;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.jifa.common.util.Validate;
-import org.eclipse.jifa.server.service.impl.netflix.InstanceCommand;
+import com.netflix.jifa.service.InstanceCommand;
 import com.netflix.jifa.flamecommander.FlameCommanderEventClient;
 import com.netflix.jifa.flamecommander.FlameCommanderEventClient.FcEvent;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;

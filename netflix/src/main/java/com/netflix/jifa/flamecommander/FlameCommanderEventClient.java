@@ -4,7 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonParseException;
 import com.google.gson.annotations.SerializedName;
 import com.netflix.metatron.ipc.security.MetatronSslContext;
-import org.eclipse.jifa.server.service.impl.netflix.InstanceCommand;
+import com.netflix.jifa.service.InstanceCommand;
 import org.springframework.beans.factory.annotation.Value;
 import javax.net.ssl.HttpsURLConnection;
 import java.io.BufferedReader;

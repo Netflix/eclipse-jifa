@@ -1,6 +1,6 @@
 package com.netflix.jifa.flamecommander;
 
-import org.eclipse.jifa.server.service.impl.netflix.InstanceCommand;
+import com.netflix.jifa.service.InstanceCommand;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 

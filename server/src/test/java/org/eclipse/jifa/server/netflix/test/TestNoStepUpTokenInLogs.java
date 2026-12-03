@@ -99,7 +99,7 @@ public class TestNoStepUpTokenInLogs {
         assertTrue(LoggerFactory.getLogger("org.eclipse.jifa.server.controller.Example").isInfoEnabled());
 
         assertTrue(LoggerFactory.getLogger("com.netflix.jifa.security.Example").isDebugEnabled());
-        assertTrue(LoggerFactory.getLogger("org.eclipse.jifa.server.service.impl.netflix.Example").isDebugEnabled());
+        assertTrue(LoggerFactory.getLogger("com.netflix.jifa.service.Example").isDebugEnabled());
     }
 
     @Test
