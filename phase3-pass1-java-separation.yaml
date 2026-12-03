@@ -1,6 +1,6 @@
 id: phase3-pass1-java-separation
 title: Separate JIFA core from Netflix Java integration
-status: ready-for-implementation
+status: completed
 
 objective:
   - Create a temporary Gradle module named netflix.
@@ -218,6 +218,7 @@ implementation_sequence:
   - step: 9
     action: Run the complete verification set.
     gate: Meet every acceptance criterion.
+    result: passed
 
 verification:
   required_commands:
