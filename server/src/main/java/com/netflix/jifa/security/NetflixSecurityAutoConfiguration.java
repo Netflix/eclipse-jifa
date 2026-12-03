@@ -3,6 +3,7 @@ package com.netflix.jifa.security;
 import com.netflix.gandalf.agent.AuthorizationClient;
 import com.netflix.infosec.stairmaster.enforcement.client.StepUpEnforcer;
 import com.netflix.springboot.sso.caller.SsoCaller;
+import org.eclipse.jifa.autoconfigure.JifaServiceAutoConfiguration;
 import org.eclipse.jifa.server.repository.ExternalLoginDataRepo;
 import org.eclipse.jifa.server.repository.LoginDataRepo;
 import org.eclipse.jifa.server.repository.UserRepo;
@@ -39,7 +40,7 @@ import java.util.List;
  * {@code META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports} file. It composes
  * with the upstream JIFA configuration and changes no upstream file.</p>
  */
-@AutoConfiguration
+@AutoConfiguration(after = JifaServiceAutoConfiguration.class)
 @ConditionalOnClass(SsoCaller.class)
 // Upstream enables method security only with its own filter chain, which Netflix turns off.
 @EnableMethodSecurity

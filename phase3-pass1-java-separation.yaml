@@ -92,7 +92,7 @@ dependency_rules:
 
 service_integration:
   base_configuration:
-    class: org.eclipse.jifa.server.autoconfigure.JifaServiceAutoConfiguration
+    class: org.eclipse.jifa.autoconfigure.JifaServiceAutoConfiguration
     beans:
       - interface: StorageService
         default: StorageServiceImpl
