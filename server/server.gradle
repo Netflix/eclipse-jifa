@@ -34,10 +34,7 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-web'
     implementation 'org.springframework.boot:spring-boot-starter-websocket'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
-    implementation 'org.springframework.boot:spring-boot'
-    implementation 'org.springframework.boot:spring-boot-starter-log4j2'
     implementation 'org.springframework.boot:spring-boot-starter-security'
-
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-client'
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
@@ -79,8 +76,10 @@ import org.springframework.boot.gradle.tasks.run.BootRun
 import java.nio.file.Files
 
 tasks.named("processResources") {
-    dependsOn(':frontend:build')
-    dependsOn(':frontend:moveStaticResourcesToServer')
+    if (!Files.exists(projectDir.toPath().resolve("src/main/resources/static"))
+            || gradle.startParameter.taskNames.contains("clean")) {
+        dependsOn(':frontend:build')
+    }
 }
 
 tasks.named("clean") {
@@ -150,7 +149,6 @@ bootJar {
         attributes('Implementation-Title': 'Eclipse Jifa')
     }
     archiveFileName = 'jifa.jar'
-    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
 
 bootDistTar {
