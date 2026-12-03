@@ -59,6 +59,7 @@ public class TestNetflixDefaults {
         assertFalse(config.isAllowRegistration());
         assertFalse(config.isOpenBrowserWhenReady());
         assertFalse(config.isSecurityFiltersEnabled());
+        assertFalse(config.isStorageMaintenanceEnabled());
     }
 
     @Test

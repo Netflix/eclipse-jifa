@@ -11,6 +11,8 @@ jifa:
   allow-registration: false
   # SBN's security chain matches every request, so the upstream chain must stay off.
   security-filters-enabled: false
+  # FlameCommander storage is read-only. Do not delete files through scheduled maintenance.
+  storage-maintenance-enabled: false
 
 spring:
   application.name: flamecommander

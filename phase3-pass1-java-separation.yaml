@@ -151,7 +151,7 @@ generic_core_changes:
     - Conditional default service registration.
 
   requires_a_generic_extension_point:
-    - Heap-dump cleanup behavior.
+    - Heap-dump cleanup behavior through jifa.storage-maintenance-enabled.
 
   rules:
     - Core changes must contain no Netflix imports.
