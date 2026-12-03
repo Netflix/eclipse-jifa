@@ -1,0 +1,56 @@
+/********************************************************************************
+ * Copyright (c) 2026 Contributors to the Eclipse Foundation
+ *
+ * See the NOTICE file(s) distributed with this work for additional
+ * information regarding copyright ownership.
+ *
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Public License 2.0 which is available at
+ * http://www.eclipse.org/legal/epl-2.0
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ ********************************************************************************/
+plugins {
+    id 'application'
+    id 'org.springframework.boot' version '4.1.0'
+}
+
+apply from: "$rootDir/gradle/java.gradle"
+apply plugin: 'io.spring.dependency-management'
+
+springBoot {
+    applicationName = 'jifa-netflix'
+    mainClass = 'org.eclipse.jifa.server.Launcher'
+}
+
+application {
+    mainClass = 'org.eclipse.jifa.server.Launcher'
+}
+
+dependencyManagement {
+    imports {
+        mavenBom 'com.netflix.spring:spring-boot-netflix-bom:4.1.71'
+    }
+}
+
+dependencies {
+    implementation project(':server')
+}
+
+run.enabled = false
+startScripts.enabled = false
+distTar.enabled = false
+distZip.enabled = false
+
+bootJar {
+    archiveFileName = 'jifa-netflix.jar'
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+bootDistTar {
+    archiveFileName = 'jifa-netflix.tar'
+}
+
+bootDistZip {
+    archiveFileName = 'jifa-netflix.zip'
+}
