@@ -196,7 +196,7 @@ implementation_sequence:
     gate: Test each default bean in a base application context.
 
   - step: 4
-    action: Add NetflixJifaServiceAutoConfiguration.
+    action: Add NetflixJifaServiceAutoConfiguration and remove replacement component and Primary annotations.
     gate: Test that each Netflix bean suppresses its base default.
 
   - step: 5
@@ -212,8 +212,8 @@ implementation_sequence:
     gate: Preserve the complete REST and STOMP authorization matrix.
 
   - step: 8
-    action: Remove obsolete component annotations and Primary annotations.
-    gate: Assert exactly one StorageService, FileService, and UserService bean.
+    action: Audit Spring registrations after the source and test moves.
+    gate: Assert exact service bean counts and no obsolete component or Primary annotations.
 
   - step: 9
     action: Run the complete verification set.

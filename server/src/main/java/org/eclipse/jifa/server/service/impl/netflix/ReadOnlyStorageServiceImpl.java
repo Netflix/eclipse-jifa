@@ -19,9 +19,6 @@ import org.eclipse.jifa.server.domain.dto.FileTransferRequest;
 import org.eclipse.jifa.server.enums.FileType;
 import org.eclipse.jifa.server.service.StorageService;
 import org.eclipse.jifa.server.support.FileTransferListener;
-import org.springframework.context.annotation.Conditional;
-import org.springframework.context.annotation.Primary;
-import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -31,8 +28,6 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
 
-@Primary
-@Service
 public class ReadOnlyStorageServiceImpl extends ConfigurationAccessor implements StorageService {
     private Path basePath;
     private final PathLookupService pathLookupService;

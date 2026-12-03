@@ -5,8 +5,6 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Instant;
 
-import org.springframework.stereotype.Component;
-
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.Executor;
@@ -15,7 +13,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.eclipse.jifa.common.util.ExecutorFactory;
 import org.eclipse.jifa.common.util.MdcAwareExecutor;
 
-@Component
 @Slf4j
 public class ReadAheadService {
     final static int CHUNK_SIZE = 8*1024*1024;

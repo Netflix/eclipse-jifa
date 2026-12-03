@@ -2,18 +2,11 @@ package com.netflix.jifa.security;
 
 import com.netflix.gandalf.agent.AuthorizationClient;
 import com.netflix.infosec.stairmaster.enforcement.client.StepUpEnforcer;
+import com.netflix.jifa.flamecommander.FlameCommanderEventClient;
 import com.netflix.springboot.sso.caller.SsoCaller;
 import org.eclipse.jifa.autoconfigure.JifaServiceAutoConfiguration;
-import org.eclipse.jifa.server.repository.ExternalLoginDataRepo;
-import org.eclipse.jifa.server.repository.LoginDataRepo;
-import org.eclipse.jifa.server.repository.UserRepo;
-import org.eclipse.jifa.server.service.CipherService;
-import org.eclipse.jifa.server.service.JwtService;
-import org.eclipse.jifa.server.service.impl.UserServiceImpl;
-import com.netflix.jifa.flamecommander.FlameCommanderEventClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -22,13 +15,10 @@ import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
 import org.springframework.core.env.Environment;
 import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
 
 import java.util.List;
@@ -83,27 +73,6 @@ public class NetflixSecurityAutoConfiguration {
                                          FlameCommanderEventClient flameCommander,
                                          @Value("${fc.authPolicyPrefix}") String authPolicyPrefix) {
         return new HeapDumpAccess(gandalf, stepUpEnforcer, flameCommander, authPolicyPrefix);
-    }
-
-    /**
-     * Maps the SBN caller to a JIFA user, and {@code fc.adminGroup} to the local JIFA admin flag.
-     *
-     * <p>It replaces the upstream {@code UserServiceImpl} wherever a {@code UserService} is injected. It needs the
-     * upstream user beans, which every JIFA server context has.</p>
-     */
-    @Bean
-    @Primary
-    @ConditionalOnBean(UserServiceImpl.class)
-    public NetflixUserService netflixUserService(TransactionTemplate transactionTemplate,
-                                                 UserRepo userRepo,
-                                                 LoginDataRepo loginDataRepo,
-                                                 ExternalLoginDataRepo externalLoginDataRepo,
-                                                 CipherService cipherService,
-                                                 PasswordEncoder encoder,
-                                                 JwtService jwtService,
-                                                 @Value(STEP_UP_ELIGIBILITY_GROUP) String adminGroup) {
-        return new NetflixUserService(transactionTemplate, userRepo, loginDataRepo, externalLoginDataRepo,
-                                      cipherService, encoder, jwtService, adminGroup);
     }
 
     /**

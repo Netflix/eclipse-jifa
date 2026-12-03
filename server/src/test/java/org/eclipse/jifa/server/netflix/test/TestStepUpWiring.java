@@ -141,7 +141,7 @@ public class TestStepUpWiring {
      * The Netflix user service replaces the upstream one wherever a {@code UserService} is injected.
      */
     @Test
-    public void netflixUserServiceIsThePrimaryUserService() {
+    public void netflixUserServiceReplacesTheDefaultUserService() {
         assertInstanceOf(com.netflix.jifa.security.NetflixUserService.class, userService);
 
         SecurityContextHolder.getContext().setAuthentication(TestIdentity.caller("admin@example.com", adminGroup));

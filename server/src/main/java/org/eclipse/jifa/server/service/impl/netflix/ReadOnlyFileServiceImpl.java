@@ -26,9 +26,7 @@ import org.eclipse.jifa.server.domain.entity.cluster.StaticWorkerEntity;
 import org.eclipse.jifa.server.domain.entity.shared.file.FileEntity;
 import org.eclipse.jifa.server.enums.FileType;
 import org.eclipse.jifa.server.service.FileService;
-import org.springframework.context.annotation.Primary;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -44,9 +42,7 @@ import static org.eclipse.jifa.server.enums.Role.ELASTIC_WORKER;
 import static org.eclipse.jifa.server.enums.Role.MASTER;
 import static org.eclipse.jifa.server.enums.Role.STANDALONE_WORKER;
 
-@Primary
 @SuppressWarnings("DataFlowIssue")
-@Component
 public class ReadOnlyFileServiceImpl extends ConfigurationAccessor implements FileService {
 
     /** The per-dump access check. It runs before the method, on the caller's thread. */

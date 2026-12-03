@@ -5,11 +5,9 @@ import java.nio.file.Paths;
 
 import org.eclipse.jifa.server.enums.FileType;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
 
 import lombok.extern.slf4j.Slf4j;
 
-@Component
 @Slf4j
 public class PathLookupServiceImpl implements PathLookupService {
     @Value("${fc.ssmOutputPath}")
