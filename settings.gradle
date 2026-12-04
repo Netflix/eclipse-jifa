@@ -23,7 +23,6 @@ include ':analysis:gc-log'
 include ':analysis:thread-dump'
 include ':analysis:jfr'
 include ':server'
-include ':netflix'
 
 include ':frontend'
 
