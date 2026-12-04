@@ -14,7 +14,7 @@ import App from '@/App.vue';
 import { i18n } from '@/i18n/i18n';
 import router from '@/router';
 import { installCoreRetry, installErrorNotifications, useEnv } from '@/stores/env';
-import '@/plugins';
+import '@plugins-entry';
 import { installRestPipeline } from '@/plugins/pipeline';
 import { createPinia } from 'pinia';
 import VContextmenu from 'v-contextmenu';

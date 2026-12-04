@@ -10,7 +10,7 @@
  *
  * SPDX-License-Identifier: EPL-2.0
  ********************************************************************************/
-// An integrator registers adapters here by importing them. A later build step replaces this file.
-// This module runs before Pinia is installed, so an adapter must only register itself here.
-import '@/plugins/netflix/feature-policy';
-import '@/plugins/netflix/step-up';
+// The default plugin entry. It registers nothing.
+// An integrator sets JIFA_PLUGINS_ENTRY to a module that registers adapters instead.
+// That module runs before Pinia is installed, so it must only register adapters.
+export {};
