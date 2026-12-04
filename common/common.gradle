@@ -22,8 +22,6 @@ dependencies {
     api 'com.google.guava:guava:30.0-jre'
     api 'com.google.code.gson:gson:2.8.9'
 
-    // SLF4J implementation to support testing MDC functionality
-    // Using Log4j2 which supports MDC and works with SLF4J 2.x
-    testRuntimeOnly 'org.apache.logging.log4j:log4j-core:2.20.0'
-    testRuntimeOnly 'org.apache.logging.log4j:log4j-slf4j2-impl:2.20.0'
+    // Provide the upstream server's SLF4J implementation for MDC tests.
+    testRuntimeOnly 'ch.qos.logback:logback-classic:1.5.34'
 }

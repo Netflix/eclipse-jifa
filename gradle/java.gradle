@@ -34,11 +34,10 @@ dependencies {
 }
 
 configurations.matching { it.name == 'testRuntimeOnly' }.configureEach {
-    // Gradle's default JVM test suite adds junit-platform-launcher 1.10.0, while Spring Boot 4.1
-    // runs JUnit Platform 6. A mixed platform fails discovery with "OutputDirectoryCreator not
-    // available". The injected dependency outranks both force and substitution, so drop it here.
-    withDependencies { deps ->
-        deps.removeIf {
+    // The Netflix Gradle distribution adds JUnit Platform Launcher 1.10.0, while Spring Boot 4.1
+    // uses JUnit Platform 6. Remove the injected launcher to keep the platform versions aligned.
+    withDependencies { dependencies ->
+        dependencies.removeIf {
             it.group == 'org.junit.platform' && it.name == 'junit-platform-launcher' && it.version == '1.10.0'
         }
     }
@@ -70,13 +69,6 @@ test {
     systemProperty 'jdk.util.zip.disableZip64ExtraFieldValidation', true
 
     finalizedBy jacocoTestReport
-}
-
-configurations.all {
-  exclude group: 'ch.qos.logback', module: 'logback-classic'
-  exclude group: 'ch.qos.logback', module: 'logback-core'
-  exclude group: 'org.apache.logging.log4j', module: 'log4j-to-slf4j'
-  exclude module: 'slf4j-log4j12'
 }
 
 jacocoTestReport {

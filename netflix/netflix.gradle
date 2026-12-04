@@ -1,0 +1,120 @@
+/********************************************************************************
+ * Copyright (c) 2026 Contributors to the Eclipse Foundation
+ *
+ * See the NOTICE file(s) distributed with this work for additional
+ * information regarding copyright ownership.
+ *
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Public License 2.0 which is available at
+ * http://www.eclipse.org/legal/epl-2.0
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ ********************************************************************************/
+plugins {
+    id 'application'
+    id 'org.springframework.boot' version '4.1.0'
+    id 'com.netflix.nebula.jakartaee-migration'
+}
+
+apply from: "$rootDir/gradle/java.gradle"
+apply plugin: 'io.spring.dependency-management'
+
+repositories {
+    maven { url 'https://artifacts.netflix.net/libs-releases-local-pom' }
+    maven { url 'https://artifacts.netflix.net/nfrepo-everything-pom' }
+}
+
+springBoot {
+    applicationName = 'jifa-netflix'
+    mainClass = 'org.eclipse.jifa.server.Launcher'
+}
+
+application {
+    mainClass = 'org.eclipse.jifa.server.Launcher'
+}
+
+jakartaeeMigration {
+    includeTransform('com.netflix.archaius:archaius2-api')
+    includeTransform('com.netflix.archaius:archaius2-core')
+    includeTransform('com.netflix.archaius:archaius2-guice')
+    includeTransform('com.netflix.archaius:archaius2-persisted2')
+    includeTransform('netflix:stairmaster-enforcement-client-spring')
+    includeTransform('com.netflix.runtime.metadata:runtime-metadata-client')
+    includeTransform('com.netflix.inject:guice-all')
+    includeTransform('io.sentry:sentry')
+    includeTransform('io.sentry:sentry-spring')
+    migrate()
+}
+
+dependencyManagement {
+    imports {
+        mavenBom 'com.netflix.spring:spring-boot-netflix-bom:4.1.71'
+    }
+
+    dependencies {
+        dependency 'com.netflix.blitz4j:blitz4j:1.42.0'
+    }
+}
+
+configurations.all {
+    exclude group: 'ch.qos.logback', module: 'logback-classic'
+    exclude group: 'ch.qos.logback', module: 'logback-core'
+    exclude group: 'org.apache.logging.log4j', module: 'log4j-to-slf4j'
+    exclude module: 'slf4j-log4j12'
+}
+
+dependencies {
+    implementation project(':common')
+    implementation project(':server')
+
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-websocket'
+    implementation 'org.springframework.boot:spring-boot-starter-security'
+    implementation 'org.springframework.boot:spring-boot-starter-oauth2-client'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'com.google.code.gson:gson'
+
+    implementation 'com.netflix.spring:spring-boot-netflix-sso'
+    implementation 'com.netflix.spring:spring-boot-netflix-sso-authn-embedded'
+    implementation 'com.netflix.spring:spring-boot-netflix-starter-configuration'
+    implementation 'com.netflix.spring:spring-boot-netflix-starter-logging'
+    implementation 'com.netflix.spring:spring-boot-netflix-starter-security'
+    implementation 'com.netflix.spring:spring-boot-netflix-starter-security-authn-embedded'
+
+    implementation 'netflix:gandalf-authz-client:latest.release'
+    implementation 'netflix:stairmaster-enforcement-client-spring:latest.release'
+    implementation 'com.netflix.nflxe2etokens:nflx-e2etokens-common:0.44.0'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+}
+
+tasks.named('test') {
+    environment 'SBN_LOCAL_DEV', 'true'
+    maxHeapSize = '4g'
+}
+
+run.enabled = false
+startScripts.enabled = false
+distTar.enabled = false
+distZip.enabled = false
+
+applicationDefaultJvmArgs = ['--add-opens=java.base/java.lang=ALL-UNNAMED',
+                             '--add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED',
+                             '-Djdk.util.zip.disableZip64ExtraFieldValidation=true']
+
+bootJar {
+    manifest {
+        attributes('Implementation-Title': 'Eclipse Jifa Netflix')
+    }
+    archiveFileName = 'jifa-netflix.jar'
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+bootDistTar {
+    archiveFileName = 'jifa-netflix.tar'
+}
+
+bootDistZip {
+    archiveFileName = 'jifa-netflix.zip'
+}
