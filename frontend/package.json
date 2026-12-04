@@ -13,7 +13,6 @@
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.1",
-    "@netflix-internal/stairmaster-frontend": "0.1.5",
     "@stomp/stompjs": "^7.0.0",
     "@vueuse/core": "^10.3.0",
     "axios": "^1.8.2",

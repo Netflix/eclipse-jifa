@@ -18,28 +18,8 @@ import { defineStore } from 'pinia';
 // @ts-ignore
 import Cookies from 'js-cookie';
 
-export interface User {
-  name: string;
-  admin: boolean;
-}
-
-export interface PublicKey {
-  pkcs8: string;
-  ssh2: string;
-}
-
-export interface HandshakeResponse {
-  serverRole: string;
-  allowLogin: boolean;
-  allowAnonymousAccess: boolean;
-  allowRegistration: boolean;
-  publicKey: PublicKey;
-  oauth2LoginLinks: object;
-  user?: User;
-  disabledFileTransferMethods: [];
-  disabledFeatures?: string[];
-  maxFileSize: number;
-}
+export type { HandshakeResponse, PublicKey, User } from '@/stores/env-types';
+import type { HandshakeResponse } from '@/stores/env-types';
 
 const tokenKey = 'jifa-token';
 

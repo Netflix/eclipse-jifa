@@ -12,7 +12,7 @@
  ********************************************************************************/
 import type { Client } from '@stomp/stompjs';
 import type { AxiosError } from 'axios';
-import type { HandshakeResponse } from '@/stores/env';
+import type { HandshakeResponse } from '@/stores/env-types';
 
 export interface RequestContext {
   transport: 'rest' | 'stomp';
