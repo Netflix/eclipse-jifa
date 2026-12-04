@@ -16,10 +16,12 @@ import { SetUp } from '@element-plus/icons-vue';
 import { t } from '@/i18n/i18n';
 import { useAnalysisApiRequester } from '@/composables/analysis-api-requester';
 import { Phase, useAnalysisStore } from '@/stores/analysis';
+import { useEnv } from '@/stores/env';
 
 const { request } = useAnalysisApiRequester();
 
 const analysis = useAnalysisStore();
+const env = useEnv();
 
 function showSetup() {
   analysis.setShowSetupPage(true);
@@ -27,13 +29,18 @@ function showSetup() {
 </script>
 <template>
   <el-divider direction="vertical" />
-  <!-- DownloadLink / -->
+  <DownloadLink v-if="!env.featureDisabled('files.download')" />
 
-  <!-- template v-if="analysis.phase === Phase.SUCCESS || analysis.phase === Phase.FAILURE">
+  <template
+    v-if="
+      !env.featureDisabled('analysis.settings') &&
+      (analysis.phase === Phase.SUCCESS || analysis.phase === Phase.FAILURE)
+    "
+  >
     <el-divider direction="vertical" />
 
     <el-button link class="ej-header-button" :icon="SetUp" @click="showSetup">
       {{ t('analysis.setting') }}
     </el-button>
-  </template -->
+  </template>
 </template>

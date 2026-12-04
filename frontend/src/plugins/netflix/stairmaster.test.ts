@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ElMessageBox } from 'element-plus';
-import { withRestStepUp } from '@/support/step-up';
+import { stepUpPlugin } from '@/plugins/netflix/step-up';
+import type { RequestContext } from '@/plugins/request-plugin';
 
 vi.mock('element-plus', () => ({ ElMessageBox: { confirm: vi.fn().mockResolvedValue('confirm') } }));
+
+const request = () => ({ transport: 'rest', headers: {} }) as RequestContext;
 
 describe('the packaged step-up provider', () => {
   it('uses the Stairmaster popup and retries without putting the token in the JIFA URL', async () => {
@@ -14,9 +17,7 @@ describe('the packaged step-up provider', () => {
     const error = { isAxiosError: true, response: {
       status: 403, data: { errorCode: 'ACCESS_DENIED_STEPUP', stepUpContext: context }
     } };
-    const operation = vi.fn().mockRejectedValueOnce(error).mockResolvedValue('ok');
-    const onSuccess = vi.fn();
-    const result = withRestStepUp(operation, null, onSuccess);
+    const verdict = stepUpPlugin.onRestFailure!(request(), error as any);
     await vi.waitFor(() => expect(popup).toHaveBeenCalledTimes(1));
     expect(ElMessageBox.confirm).toHaveBeenCalledTimes(1);
     const popupUrl = new URL(String(popup.mock.calls[0][0]));
@@ -27,13 +28,13 @@ describe('the packaged step-up provider', () => {
       origin: 'https://foreign.invalid', data: { type: 'STEP_UP_COMPLETE', token: 'foreign-token' }
     }));
     await Promise.resolve();
-    expect(operation).toHaveBeenCalledTimes(1);
     window.dispatchEvent(new MessageEvent('message', {
       origin: 'https://stairmaster.test.netflix.net', data: { type: 'STEP_UP_COMPLETE', token: 'test-token' }
     }));
-    await expect(result).resolves.toBe('ok');
-    expect(operation.mock.calls).toEqual([[null], ['test-token']]);
-    expect(onSuccess).toHaveBeenCalledWith('test-token');
+    await expect(verdict).resolves.toBe('retry');
+    const ctx = request();
+    stepUpPlugin.enrich!(ctx);
+    expect(ctx.headers).toEqual({ 'net.netflix.stepup.authentication': 'test-token' });
     expect(window.location.href).toBe(beforeUrl);
     popup.mockRestore();
   });

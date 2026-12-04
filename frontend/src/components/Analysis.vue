@@ -20,7 +20,6 @@ import {t} from '@/i18n/i18n';
 import axios, {AxiosError} from 'axios';
 import {useHeaderToolbar} from '@/composables/header-toolbar';
 import {useEnv} from '@/stores/env';
-import {withRestStepUp} from '@/support/step-up';
 
 const props = defineProps<{
   target: string;
@@ -30,7 +29,6 @@ const env = useEnv();
 const route = useRoute();
 const analysis = useAnalysisStore();
 analysis.setTarget(route.meta.fileType as FileType, props.target);
-analysis.setStepUpToken(null);
 
 const toolBarComponent = toRaw(analysis.fileType?.toolBarComponent);
 const setupComponent = toRaw(analysis.fileType?.setupComponent);
@@ -157,13 +155,7 @@ onMounted(() => {
   window.addEventListener('beforeunload', beforeWindowUnload);
 
   analysis.setPhase(Phase.INIT);
-  withRestStepUp(
-    token => axios.get(`/jifa-api/files/${props.target}`, {
-      headers: token ? { 'net.netflix.stepup.authentication': token } : {}
-    }),
-    analysis.stepUpToken,
-    token => analysis.setStepUpToken(token)
-  )
+  axios.get(`/jifa-api/files/${props.target}`)
     .then((resp) => {
       let id = resp.data.id as number;
       let filename = resp.data.originalName as string;

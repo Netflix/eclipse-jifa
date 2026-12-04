@@ -1,6 +1,5 @@
 import { ElMessageBox } from 'element-plus';
-import axios from 'axios';
-import { performStepUp } from '@/support/step-up-provider';
+import { performStepUp } from '@/plugins/netflix/stairmaster';
 
 export interface StepUpContext {
   environment: string;
@@ -11,24 +10,6 @@ export interface StepUpContext {
 
 const pending = new Map<string, Promise<string>>();
 let confirmationQueue: Promise<void> = Promise.resolve();
-
-/** Retry one REST request after a structured step-up challenge. */
-export async function withRestStepUp<T>(
-  operation: (token: string | null) => Promise<T>,
-  token: string | null,
-  onSuccess: (token: string) => void
-): Promise<T> {
-  try {
-    return await operation(token);
-  } catch (error) {
-    if (!axios.isAxiosError(error) || error.response?.status !== 403
-        || error.response.data?.errorCode !== 'ACCESS_DENIED_STEPUP') throw error;
-    const nextToken = await requestStepUp(error.response.data);
-    const result = await operation(nextToken);
-    onSuccess(nextToken);
-    return result;
-  }
-}
 
 /** Check the challenge before handing it to the host's step-up provider. */
 export function stepUpContext(problem: any): StepUpContext | null {

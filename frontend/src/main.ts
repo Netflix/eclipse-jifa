@@ -13,7 +13,9 @@
 import App from '@/App.vue';
 import { i18n } from '@/i18n/i18n';
 import router from '@/router';
-import { useEnv } from '@/stores/env';
+import { installCoreRetry, installErrorNotifications, useEnv } from '@/stores/env';
+import '@/plugins';
+import { installRestPipeline } from '@/plugins/pipeline';
 import { createPinia } from 'pinia';
 import VContextmenu from 'v-contextmenu';
 
@@ -28,5 +30,11 @@ app.use(i18n);
 app.use(router);
 app.use(VContextmenu);
 app.config.globalProperties.window = window;
+
+// Axios runs these interceptors in registration order, so register them in handling order.
+installCoreRetry(); // core retry for an unready worker
+installRestPipeline(); // REST retry pipeline
+installErrorNotifications(); // error notifications
+
 useEnv().init();
 app.mount('#app');
