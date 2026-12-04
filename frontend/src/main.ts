@@ -14,6 +14,7 @@ import App from '@/App.vue';
 import { i18n } from '@/i18n/i18n';
 import router from '@/router';
 import { useEnv } from '@/stores/env';
+import '@/plugins';
 import { createPinia } from 'pinia';
 import VContextmenu from 'v-contextmenu';
 

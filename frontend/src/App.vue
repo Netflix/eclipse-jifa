@@ -18,6 +18,7 @@ import Main from '@/components/layouts/Main.vue';
 import LoginForm from '@/components/forms/LoginForm.vue';
 import axios from 'axios';
 import { useEnv } from '@/stores/env';
+import { requestPlugins } from '@/plugins/request-plugin';
 import { ElLoading } from 'element-plus';
 
 const env = useEnv();
@@ -32,7 +33,10 @@ onMounted(() => {
   });
   axios
     .get('/jifa-api/handshake')
-    .then((resp) => {
+    .then(async (resp) => {
+      for (const plugin of requestPlugins()) {
+        await plugin.onHandshake?.(resp.data);
+      }
       env.handleHandshakeData(resp.data);
       shaken.value = true;
       loadingService.close();
