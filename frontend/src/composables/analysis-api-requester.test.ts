@@ -1,11 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   publish: vi.fn(),
-  requestStepUp: vi.fn(),
-  setStepUpToken: vi.fn(),
+  post: vi.fn(),
   notification: vi.fn(),
   onMessage: null as null | ((message: any) => void),
+  plugins: [] as any[],
   nextId: 0
 }));
 
@@ -21,16 +21,16 @@ vi.mock('@stomp/stompjs', () => ({
   }
 }));
 vi.mock('uuid', () => ({ v4: () => `request-${++mocks.nextId}` }));
+vi.mock('axios', () => ({ default: { post: mocks.post } }));
+vi.mock('@/plugins/request-plugin', () => ({ requestPlugins: () => mocks.plugins }));
 vi.mock('@/stores/env', () => ({ useEnv: () => ({ token: null }) }));
 vi.mock('@/stores/analysis', () => ({
-  useAnalysisStore: () => ({ stepUpToken: null, setStepUpToken: mocks.setStepUpToken })
+  useAnalysisStore: () => ({ fileType: { namespace: 'heap-dump' }, target: 'dump' })
 }));
 vi.mock('@/support/utils', () => ({ showErrorNotification: mocks.notification }));
-vi.mock('@/support/step-up', () => ({ requestStepUp: mocks.requestStepUp, withRestStepUp: vi.fn() }));
 
-import { useAnalysisApiRequester } from '@/composables/analysis-api-requester';
-
-const problem = { stepUpContext: { environment: 'test', origin: 'http://localhost', scopes: ['instanceId:i-123'] } };
+let useAnalysisApiRequester: typeof import('@/composables/analysis-api-requester').useAnalysisApiRequester;
+let byAxios: typeof import('@/composables/analysis-api-requester').byAxios;
 
 function reply(requestId: string, success: boolean, body: unknown) {
   mocks.onMessage!({
@@ -39,48 +39,131 @@ function reply(requestId: string, success: boolean, body: unknown) {
   });
 }
 
-beforeEach(() => {
+async function requester() {
+  return useAnalysisApiRequester().requestWithTarget('api', { namespace: 'heap-dump' } as any, 'dump');
+}
+
+async function axiosRequester() {
+  return new Promise<any>(byAxios);
+}
+
+beforeEach(async () => {
+  vi.resetModules();
   vi.clearAllMocks();
-  mocks.requestStepUp.mockResolvedValue('test-token');
+  mocks.onMessage = null;
+  mocks.plugins = [];
+  mocks.nextId = 0;
+  ({ useAnalysisApiRequester, byAxios } = await import('@/composables/analysis-api-requester'));
 });
 
-describe('STOMP step-up', () => {
-  it('retries the challenged message and retains the token only after success', async () => {
-    const result = useAnalysisApiRequester().requestWithTarget('api', { namespace: 'heap-dump' } as any, 'dump');
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('analysis request plugins', () => {
+  it('resolves a successful STOMP request without a plugin', async () => {
+    const result = requester();
     await vi.waitFor(() => expect(mocks.publish).toHaveBeenCalledTimes(1));
     const requestId = mocks.publish.mock.calls[0][0].headers['request-id'];
-    reply(requestId, false, { errorCode: 'ACCESS_DENIED_STEPUP', details: problem });
+    reply(requestId, true, { value: 1 });
+
+    await expect(result).resolves.toEqual({ value: 1 });
+  });
+
+  it('keeps the STOMP failure path unchanged without a plugin', async () => {
+    const result = requester();
+    await vi.waitFor(() => expect(mocks.publish).toHaveBeenCalledTimes(1));
+    const error = { errorCode: 'FAILED', message: 'failed' };
+    reply(mocks.publish.mock.calls[0][0].headers['request-id'], false, error);
+
+    await expect(result).rejects.toEqual(error);
+    expect(mocks.notification).toHaveBeenCalledWith('FAILED', 'failed');
+  });
+
+  it('adds enriched headers to the first STOMP publish', async () => {
+    mocks.plugins = [{ enrich: (ctx: any) => { ctx.headers.authorization = 'credential'; } }];
+
+    const result = requester();
+    await vi.waitFor(() => expect(mocks.publish).toHaveBeenCalledTimes(1));
+    const published = mocks.publish.mock.calls[0][0];
+    expect(published.headers.authorization).toBe('credential');
+    reply(published.headers['request-id'], true, { value: 1 });
+
+    await expect(result).resolves.toEqual({ value: 1 });
+  });
+
+  it('republishes once with the same request id after a retry verdict', async () => {
+    const onStompFailure = vi.fn().mockResolvedValue('retry');
+    mocks.plugins = [{ enrich: (ctx: any) => { ctx.headers.authorization = 'credential'; }, onStompFailure }];
+
+    const result = requester();
+    await vi.waitFor(() => expect(mocks.publish).toHaveBeenCalledTimes(1));
+    const first = mocks.publish.mock.calls[0][0];
+    reply(first.headers['request-id'], false, { errorCode: 'DENIED' });
     await vi.waitFor(() => expect(mocks.publish).toHaveBeenCalledTimes(2));
-    expect(mocks.requestStepUp).toHaveBeenCalledWith(problem);
-    expect(mocks.publish.mock.calls[1][0].headers['net.netflix.stepup.authentication']).toBe('test-token');
-    expect(mocks.setStepUpToken).not.toHaveBeenCalled();
+    const second = mocks.publish.mock.calls[1][0];
+    expect(second.headers['request-id']).toBe(first.headers['request-id']);
+    expect(onStompFailure).toHaveBeenCalledTimes(1);
+    reply(first.headers['request-id'], true, { value: 1 });
+
+    await expect(result).resolves.toEqual({ value: 1 });
+  });
+
+  it('uses the core failure path when a plugin declines', async () => {
+    const onStompFailure = vi.fn().mockResolvedValue(undefined);
+    mocks.plugins = [{ onStompFailure }];
+    const result = requester();
+    await vi.waitFor(() => expect(mocks.publish).toHaveBeenCalledTimes(1));
+    const error = { errorCode: 'DENIED', message: 'denied' };
+    reply(mocks.publish.mock.calls[0][0].headers['request-id'], false, error);
+
+    await expect(result).rejects.toEqual(error);
+    expect(onStompFailure).toHaveBeenCalledTimes(1);
+    expect(mocks.notification).toHaveBeenCalledWith('DENIED', 'denied');
+  });
+
+  it('does not consult plugins after a retried request fails', async () => {
+    const onStompFailure = vi.fn().mockResolvedValue('retry');
+    mocks.plugins = [{ onStompFailure }];
+    const result = requester();
+    await vi.waitFor(() => expect(mocks.publish).toHaveBeenCalledTimes(1));
+    const requestId = mocks.publish.mock.calls[0][0].headers['request-id'];
+    reply(requestId, false, { errorCode: 'DENIED' });
+    await vi.waitFor(() => expect(mocks.publish).toHaveBeenCalledTimes(2));
+    const error = { errorCode: 'DENIED', message: 'still denied' };
+    reply(requestId, false, error);
+
+    await expect(result).rejects.toEqual(error);
+    expect(onStompFailure).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries an unavailable worker without consulting plugins', async () => {
+    vi.useFakeTimers();
+    const onStompFailure = vi.fn();
+    mocks.plugins = [{ onStompFailure }];
+    const result = requester();
+    await vi.advanceTimersByTimeAsync(0);
+    const requestId = mocks.publish.mock.calls[0][0].headers['request-id'];
+    reply(requestId, false, { errorCode: 'ELASTIC_WORKER_NOT_READY' });
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(mocks.publish).toHaveBeenCalledTimes(2);
+    expect(onStompFailure).not.toHaveBeenCalled();
     reply(requestId, true, { value: 1 });
     await expect(result).resolves.toEqual({ value: 1 });
-    expect(mocks.setStepUpToken).toHaveBeenCalledWith('test-token');
   });
 
-  it('does not prompt again after a rejected token', async () => {
-    const result = useAnalysisApiRequester().requestWithTarget('api', { namespace: 'heap-dump' } as any, 'dump');
-    const assertion = expect(result).rejects.toMatchObject({ errorCode: 'ACCESS_DENIED_STEPUP' });
-    await vi.waitFor(() => expect(mocks.publish).toHaveBeenCalledTimes(1));
-    const requestId = mocks.publish.mock.calls[0][0].headers['request-id'];
-    const challenge = { errorCode: 'ACCESS_DENIED_STEPUP', message: 'challenge', details: problem };
-    reply(requestId, false, challenge);
-    await vi.waitFor(() => expect(mocks.publish).toHaveBeenCalledTimes(2));
-    reply(requestId, false, challenge);
-    await assertion;
-    expect(mocks.requestStepUp).toHaveBeenCalledTimes(1);
-    expect(mocks.setStepUpToken).not.toHaveBeenCalled();
-  });
+  it('enriches and retries REST requests once', async () => {
+    const onRestFailure = vi.fn().mockResolvedValue('retry');
+    mocks.plugins = [{ enrich: (ctx: any) => { ctx.headers.authorization = 'credential'; }, onRestFailure }];
+    mocks.post.mockRejectedValueOnce(new Error('denied')).mockResolvedValueOnce({ data: { value: 1 } });
+    const client = await axiosRequester();
 
-  it('does not retry after cancellation', async () => {
-    mocks.requestStepUp.mockRejectedValue(new Error('cancelled'));
-    const result = useAnalysisApiRequester().requestWithTarget('api', { namespace: 'heap-dump' } as any, 'dump');
-    const assertion = expect(result).rejects.toThrow('cancelled');
-    await vi.waitFor(() => expect(mocks.publish).toHaveBeenCalledTimes(1));
-    const requestId = mocks.publish.mock.calls[0][0].headers['request-id'];
-    reply(requestId, false, { errorCode: 'ACCESS_DENIED_STEPUP', details: problem });
-    await assertion;
-    expect(mocks.publish).toHaveBeenCalledTimes(1);
+    await expect(client.request('heap-dump', 'api', 'dump')).resolves.toEqual({ value: 1 });
+    expect(mocks.post).toHaveBeenCalledTimes(2);
+    expect(mocks.post.mock.calls[0][2].headers.authorization).toBe('credential');
+    expect(mocks.post.mock.calls[1][2].headers['X-Request-ID'])
+      .toBe(mocks.post.mock.calls[0][2].headers['X-Request-ID']);
+    expect(onRestFailure).toHaveBeenCalledTimes(1);
   });
 });

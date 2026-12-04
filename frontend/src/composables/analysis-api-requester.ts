@@ -11,10 +11,12 @@
  * SPDX-License-Identifier: EPL-2.0
  ********************************************************************************/
 import type { FileType } from '@/composables/file-types';
+import { enrichContext, firstRetryVerdict, sendRest } from '@/plugins/pipeline';
+import { requestPlugins } from '@/plugins/request-plugin';
+import type { RequestContext } from '@/plugins/request-plugin';
 import { useAnalysisStore } from '@/stores/analysis';
 import { useEnv } from '@/stores/env';
 import { showErrorNotification } from '@/support/utils';
-import { requestStepUp, withRestStepUp } from '@/support/step-up';
 import { Client } from '@stomp/stompjs';
 import axios from 'axios';
 // @ts-ignore
@@ -29,27 +31,33 @@ interface Requester {
 interface ResRej {
   resolve: (value: any) => void;
   reject: (reason?: any) => void;
-  params: any;
+  params: {
+    destination: string;
+    headers: Record<string, string>;
+    body: string;
+  };
+  ctx: RequestContext;
   retries: number;
-  stepUpAttempted?: boolean;
-  stepUpToken?: string;
+  pluginRetryAttempted: boolean;
 }
 
-function byAxios(resolve: (req: Requester) => void) {
+export function byAxios(resolve: (req: Requester) => void) {
   resolve({
-    request(namespace: string, api: string, target: string, parameters?: object): Promise<any> {
-      const analysis = useAnalysisStore();
-      const requestId = uuidv4();
-      return withRestStepUp(
-        token => axios.post('/jifa-api/analysis', { namespace, api, target, parameters }, {
-          headers: {
-            'X-Request-ID': requestId,
-            ...(token ? { 'net.netflix.stepup.authentication': token } : {})
-          }
-        }),
-        analysis.stepUpToken,
-        token => analysis.setStepUpToken(token)
-      ).then((resp) => resp.data);
+    async request(namespace: string, api: string, target: string, parameters?: object): Promise<any> {
+      const ctx: RequestContext = {
+        transport: 'rest',
+        url: '/jifa-api/analysis',
+        namespace,
+        api,
+        target,
+        headers: {
+          'X-Request-ID': uuidv4()
+        }
+      };
+      const post = () =>
+        axios.post(ctx.url!, { namespace, api, target, parameters }, { headers: ctx.headers });
+
+      return (await sendRest(ctx, post)).data;
     },
 
     close() {}
@@ -63,6 +71,9 @@ function byStomp(resolve: (req: Requester) => void) {
     brokerURL: `${'https:' === location.protocol ? 'wss' : 'ws'}://${location.host}/jifa-stomp`,
     reconnectDelay: 5000
   });
+  for (const plugin of requestPlugins()) {
+    plugin.configureStomp?.(client);
+  }
 
   let subscriptionReceipt = uuidv4();
 
@@ -75,7 +86,7 @@ function byStomp(resolve: (req: Requester) => void) {
   client.onConnect = () => {
     client.subscribe(
       '/ud/analysis',
-      (message) => {
+      async (message) => {
         let requestId = message.headers['request-id'];
 
         if (resRejMap.has(requestId)) {
@@ -84,22 +95,8 @@ function byStomp(resolve: (req: Requester) => void) {
           let data = message.body ? JSON.parse(message.body) : null;
           if (success) {
             resRejMap.delete(requestId);
-            if (resRej.stepUpToken) useAnalysisStore().setStepUpToken(resRej.stepUpToken);
             resRej.resolve(data);
           } else {
-            if (data?.errorCode === 'ACCESS_DENIED_STEPUP' && !resRej.stepUpAttempted) {
-              resRej.stepUpAttempted = true;
-              requestStepUp(data.details).then(token => {
-                if (!resRejMap.has(requestId)) return;
-                resRej.stepUpToken = token;
-                resRej.params.headers['net.netflix.stepup.authentication'] = token;
-                client.publish(resRej.params);
-              }).catch(error => {
-                resRejMap.delete(requestId);
-                resRej.reject(error);
-              });
-              return;
-            }
             if (data && data.hasOwnProperty('errorCode')) {
               if (data.errorCode === 'ELASTIC_WORKER_NOT_READY') {
                 if (resRej.retries-- > 0) {
@@ -109,6 +106,18 @@ function byStomp(resolve: (req: Requester) => void) {
                   return;
                 }
               }
+            }
+
+            if (!resRej.pluginRetryAttempted
+                && await firstRetryVerdict(plugin => plugin.onStompFailure?.(resRej.ctx, data))) {
+              resRej.pluginRetryAttempted = true;
+              // The request may have been abandoned while the plugin answered the failure.
+              if (!resRejMap.has(requestId)) {
+                return;
+              }
+              await enrichContext(resRej.ctx);
+              client.publish(resRej.params);
+              return;
             }
 
             resRejMap.delete(requestId);
@@ -124,19 +133,19 @@ function byStomp(resolve: (req: Requester) => void) {
 
     client.watchForReceipt(subscriptionReceipt, () => {
       resolve({
-        request(namespace: string, api: string, target: string, parameters?: object): Promise<any> {
-          let id = uuidv4();
-          const stepUpToken = useAnalysisStore().stepUpToken;
-          let headers: any = {
-            'request-id': id
+        async request(namespace: string, api: string, target: string, parameters?: object): Promise<any> {
+          const ctx: RequestContext = {
+            transport: 'stomp',
+            namespace,
+            api,
+            target,
+            headers: {
+              'request-id': uuidv4()
+            }
           };
-          if (stepUpToken) {
-            headers['net.netflix.stepup.authentication'] = stepUpToken;
-          }
-
-          let params = {
+          const params = {
             destination: '/ad/analysis',
-            headers: headers,
+            headers: ctx.headers,
             body: JSON.stringify({
               namespace,
               api,
@@ -144,8 +153,18 @@ function byStomp(resolve: (req: Requester) => void) {
               parameters
             })
           };
-          let p = new Promise((resolve, reject) => {
-            resRejMap.set(id, { resolve, reject, params, retries: 60 });
+
+          await enrichContext(ctx);
+          const requestId = ctx.headers['request-id'];
+          const p = new Promise<any>((resolve, reject) => {
+            resRejMap.set(requestId, {
+              resolve,
+              reject,
+              params,
+              ctx,
+              retries: 60,
+              pluginRetryAttempted: false
+            });
           });
           client.publish(params);
           return p;

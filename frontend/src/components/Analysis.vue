@@ -20,7 +20,10 @@ import {t} from '@/i18n/i18n';
 import axios, {AxiosError} from 'axios';
 import {useHeaderToolbar} from '@/composables/header-toolbar';
 import {useEnv} from '@/stores/env';
-import {withRestStepUp} from '@/support/step-up';
+import {sendRest} from '@/plugins/pipeline';
+import type {RequestContext} from '@/plugins/request-plugin';
+// @ts-ignore
+import {v4 as uuidv4} from 'uuid';
 
 const props = defineProps<{
   target: string;
@@ -30,7 +33,6 @@ const env = useEnv();
 const route = useRoute();
 const analysis = useAnalysisStore();
 analysis.setTarget(route.meta.fileType as FileType, props.target);
-analysis.setStepUpToken(null);
 
 const toolBarComponent = toRaw(analysis.fileType?.toolBarComponent);
 const setupComponent = toRaw(analysis.fileType?.setupComponent);
@@ -123,6 +125,18 @@ function pollProgress() {
     .catch(handleError);
 }
 
+function requestFileMetadata() {
+  const ctx: RequestContext = {
+    transport: 'rest',
+    url: `/jifa-api/files/${props.target}`,
+    target: props.target,
+    headers: {
+      'X-Request-ID': uuidv4()
+    }
+  };
+  return sendRest(ctx, () => axios.get(ctx.url!, { headers: ctx.headers }));
+}
+
 function handleError(e?) {
   if (e instanceof AxiosError) {
     log.value = e.response?.data?.message || e.message;
@@ -157,13 +171,7 @@ onMounted(() => {
   window.addEventListener('beforeunload', beforeWindowUnload);
 
   analysis.setPhase(Phase.INIT);
-  withRestStepUp(
-    token => axios.get(`/jifa-api/files/${props.target}`, {
-      headers: token ? { 'net.netflix.stepup.authentication': token } : {}
-    }),
-    analysis.stepUpToken,
-    token => analysis.setStepUpToken(token)
-  )
+  requestFileMetadata()
     .then((resp) => {
       let id = resp.data.id as number;
       let filename = resp.data.originalName as string;
