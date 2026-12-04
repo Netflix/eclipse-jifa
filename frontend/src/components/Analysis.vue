@@ -20,10 +20,6 @@ import {t} from '@/i18n/i18n';
 import axios, {AxiosError} from 'axios';
 import {useHeaderToolbar} from '@/composables/header-toolbar';
 import {useEnv} from '@/stores/env';
-import {sendRest} from '@/plugins/pipeline';
-import type {RequestContext} from '@/plugins/request-plugin';
-// @ts-ignore
-import {v4 as uuidv4} from 'uuid';
 
 const props = defineProps<{
   target: string;
@@ -125,18 +121,6 @@ function pollProgress() {
     .catch(handleError);
 }
 
-function requestFileMetadata() {
-  const ctx: RequestContext = {
-    transport: 'rest',
-    url: `/jifa-api/files/${props.target}`,
-    target: props.target,
-    headers: {
-      'X-Request-ID': uuidv4()
-    }
-  };
-  return sendRest(ctx, () => axios.get(ctx.url!, { headers: ctx.headers }));
-}
-
 function handleError(e?) {
   if (e instanceof AxiosError) {
     log.value = e.response?.data?.message || e.message;
@@ -171,7 +155,7 @@ onMounted(() => {
   window.addEventListener('beforeunload', beforeWindowUnload);
 
   analysis.setPhase(Phase.INIT);
-  requestFileMetadata()
+  axios.get(`/jifa-api/files/${props.target}`)
     .then((resp) => {
       let id = resp.data.id as number;
       let filename = resp.data.originalName as string;

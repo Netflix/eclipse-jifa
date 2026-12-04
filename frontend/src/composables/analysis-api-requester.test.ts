@@ -3,6 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   publish: vi.fn(),
   post: vi.fn(),
+  get: vi.fn(),
+  request: vi.fn(),
+  requestInterceptors: [] as any[],
+  responseInterceptors: [] as any[],
   notification: vi.fn(),
   onMessage: null as null | ((message: any) => void),
   plugins: [] as any[],
@@ -21,7 +25,45 @@ vi.mock('@stomp/stompjs', () => ({
   }
 }));
 vi.mock('uuid', () => ({ v4: () => `request-${++mocks.nextId}` }));
-vi.mock('axios', () => ({ default: { post: mocks.post } }));
+vi.mock('axios', () => {
+  const execute = async (method: string, url: string, data?: unknown, config: any = {}) => {
+    let request = { ...config, method, url, data, headers: { ...(config.headers || {}) } };
+    for (const interceptor of mocks.requestInterceptors) {
+      request = await interceptor(request);
+    }
+    const transport = method === 'get' ? mocks.get : mocks.post;
+    try {
+      const response = await transport(request);
+      let result = response;
+      for (const interceptor of mocks.responseInterceptors) {
+        result = await interceptor.fulfilled(result);
+      }
+      return result;
+    } catch (error: any) {
+      error.config ||= request;
+      for (const interceptor of mocks.responseInterceptors) {
+        try {
+          return await interceptor.rejected(error);
+        } catch (nextError) {
+          error = nextError;
+        }
+      }
+      throw error;
+    }
+  };
+  const axios = {
+    post: (url: string, data?: unknown, config?: any) => execute('post', url, data, config),
+    get: (url: string, config?: any) => execute('get', url, undefined, config),
+    request: (config: any) => execute(config.method || 'get', config.url, config.data, config),
+    interceptors: {
+      request: { use: (fulfilled: any) => { mocks.requestInterceptors.push(fulfilled); } },
+      response: { use: (fulfilled: any, rejected: any) => {
+        mocks.responseInterceptors.push({ fulfilled, rejected });
+      } }
+    }
+  };
+  return { default: axios };
+});
 vi.mock('@/plugins/request-plugin', () => ({ requestPlugins: () => mocks.plugins }));
 vi.mock('@/stores/env', () => ({ useEnv: () => ({ token: null }) }));
 vi.mock('@/stores/analysis', () => ({
@@ -53,7 +95,11 @@ beforeEach(async () => {
   mocks.onMessage = null;
   mocks.plugins = [];
   mocks.nextId = 0;
+  mocks.requestInterceptors.length = 0;
+  mocks.responseInterceptors.length = 0;
   ({ useAnalysisApiRequester, byAxios } = await import('@/composables/analysis-api-requester'));
+  const { installRestPipeline } = await import('@/plugins/pipeline');
+  installRestPipeline();
 });
 
 afterEach(() => {
@@ -153,17 +199,72 @@ describe('analysis request plugins', () => {
     await expect(result).resolves.toEqual({ value: 1 });
   });
 
-  it('enriches and retries REST requests once', async () => {
+  it('enriches REST requests before the first attempt', async () => {
+    mocks.plugins = [{ enrich: (ctx: any) => { ctx.headers.authorization = 'credential'; } }];
+    mocks.post.mockResolvedValueOnce({ data: { value: 1 } });
+    const client = await axiosRequester();
+
+    await expect(client.request('heap-dump', 'api', 'dump')).resolves.toEqual({ value: 1 });
+    expect(mocks.post.mock.calls[0][0].headers.authorization).toBe('credential');
+    expect(mocks.post.mock.calls[0][0].headers['X-Request-ID']).toMatch(/^request-/);
+  });
+
+  it('retries REST requests once and preserves the correlation id', async () => {
     const onRestFailure = vi.fn().mockResolvedValue('retry');
-    mocks.plugins = [{ enrich: (ctx: any) => { ctx.headers.authorization = 'credential'; }, onRestFailure }];
+    mocks.plugins = [{ onRestFailure }];
     mocks.post.mockRejectedValueOnce(new Error('denied')).mockResolvedValueOnce({ data: { value: 1 } });
     const client = await axiosRequester();
 
     await expect(client.request('heap-dump', 'api', 'dump')).resolves.toEqual({ value: 1 });
     expect(mocks.post).toHaveBeenCalledTimes(2);
-    expect(mocks.post.mock.calls[0][2].headers.authorization).toBe('credential');
-    expect(mocks.post.mock.calls[1][2].headers['X-Request-ID'])
-      .toBe(mocks.post.mock.calls[0][2].headers['X-Request-ID']);
+    expect(mocks.post.mock.calls[1][0].headers['X-Request-ID'])
+      .toBe(mocks.post.mock.calls[0][0].headers['X-Request-ID']);
     expect(onRestFailure).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not retry REST requests when plugins decline', async () => {
+    const onRestFailure = vi.fn().mockResolvedValue(undefined);
+    mocks.plugins = [{ onRestFailure }];
+    mocks.post.mockRejectedValueOnce(new Error('denied'));
+    const client = await axiosRequester();
+
+    await expect(client.request('heap-dump', 'api', 'dump')).rejects.toThrow('denied');
+    expect(mocks.post).toHaveBeenCalledTimes(1);
+    expect(onRestFailure).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not consult plugins after a retried REST request fails', async () => {
+    const onRestFailure = vi.fn().mockResolvedValue('retry');
+    mocks.plugins = [{ onRestFailure }];
+    mocks.post.mockRejectedValue(new Error('still denied'));
+    const client = await axiosRequester();
+
+    await expect(client.request('heap-dump', 'api', 'dump')).rejects.toThrow('still denied');
+    expect(mocks.post).toHaveBeenCalledTimes(2);
+    expect(onRestFailure).toHaveBeenCalledTimes(1);
+  });
+
+  it('covers a bare REST request and lets a plugin recover it', async () => {
+    const onRestFailure = vi.fn().mockResolvedValue('retry');
+    mocks.plugins = [{ enrich: (ctx: any) => { ctx.headers.authorization = 'credential'; }, onRestFailure }];
+    mocks.get.mockRejectedValueOnce(new Error('denied')).mockResolvedValueOnce({ data: { value: 1 } });
+
+    await expect((await import('axios')).default.get('/jifa-api/files/x'))
+      .resolves.toEqual({ data: { value: 1 } });
+    expect(mocks.get.mock.calls[0][0].headers.authorization).toBe('credential');
+    expect(onRestFailure).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not notify for a REST failure recovered by a plugin', async () => {
+    const onRestFailure = vi.fn().mockResolvedValue('retry');
+    mocks.plugins = [{ onRestFailure }];
+    mocks.post.mockRejectedValueOnce({ response: { status: 500, data: { errorCode: 'DENIED' } } })
+      .mockResolvedValueOnce({ data: { value: 1 } });
+    const notify = vi.fn((error: any) => Promise.reject(error));
+    const axios = (await import('axios')).default as any;
+    axios.interceptors.response.use((response: any) => response, notify);
+
+    await expect(axios.post('/test')).resolves.toEqual({ data: { value: 1 } });
+    expect(notify).not.toHaveBeenCalled();
   });
 });

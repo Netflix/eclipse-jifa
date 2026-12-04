@@ -131,44 +131,50 @@ export const useEnv = defineStore('env', {
   }
 });
 
-axiosRetry(axios, {
-  retries: 60,
-  shouldResetTimeout: true,
-  retryDelay: (retryCount) => {
-    return 2000;
-  },
-  retryCondition: (error) => {
-    let resp = error.response;
-    if (resp) {
-      let status = resp.status;
-      let data: any = resp.data;
-      if (status === 500) {
-        if (data && data.hasOwnProperty('errorCode')) {
-          if (data.errorCode === 'ELASTIC_WORKER_NOT_READY') {
-            return true;
+/** Core retry for an unready worker. */
+export function installCoreRetry() {
+  axiosRetry(axios, {
+    retries: 60,
+    shouldResetTimeout: true,
+    retryDelay: (retryCount) => {
+      return 2000;
+    },
+    retryCondition: (error) => {
+      let resp = error.response;
+      if (resp) {
+        let status = resp.status;
+        let data: any = resp.data;
+        if (status === 500) {
+          if (data && data.hasOwnProperty('errorCode')) {
+            if (data.errorCode === 'ELASTIC_WORKER_NOT_READY') {
+              return true;
+            }
           }
         }
       }
+      return false;
     }
-    return false;
-  }
-});
+  });
+}
 
-axios.interceptors.response.use(
-  function (response) {
-    return response;
-  },
-  function (error) {
-    let resp = error.response;
-    if (resp) {
-      let status = resp.status;
-      let data = resp.data;
-      if (status === 500) {
-        if (data && data.hasOwnProperty('errorCode')) {
-          showErrorNotification(data.errorCode, data.message);
+/** Error notifications for failures nothing else handled. */
+export function installErrorNotifications() {
+  axios.interceptors.response.use(
+    function (response) {
+      return response;
+    },
+    function (error) {
+      let resp = error.response;
+      if (resp) {
+        let status = resp.status;
+        let data = resp.data;
+        if (status === 500) {
+          if (data && data.hasOwnProperty('errorCode')) {
+            showErrorNotification(data.errorCode, data.message);
+          }
         }
       }
+      return Promise.reject(error);
     }
-    return Promise.reject(error);
-  }
-);
+  );
+}

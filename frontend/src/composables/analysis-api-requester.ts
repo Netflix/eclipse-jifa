@@ -11,7 +11,7 @@
  * SPDX-License-Identifier: EPL-2.0
  ********************************************************************************/
 import type { FileType } from '@/composables/file-types';
-import { enrichContext, firstRetryVerdict, sendRest } from '@/plugins/pipeline';
+import { enrichContext, firstRetryVerdict } from '@/plugins/pipeline';
 import { requestPlugins } from '@/plugins/request-plugin';
 import type { RequestContext } from '@/plugins/request-plugin';
 import { useAnalysisStore } from '@/stores/analysis';
@@ -44,20 +44,11 @@ interface ResRej {
 export function byAxios(resolve: (req: Requester) => void) {
   resolve({
     async request(namespace: string, api: string, target: string, parameters?: object): Promise<any> {
-      const ctx: RequestContext = {
-        transport: 'rest',
-        url: '/jifa-api/analysis',
-        namespace,
-        api,
-        target,
-        headers: {
-          'X-Request-ID': uuidv4()
-        }
-      };
-      const post = () =>
-        axios.post(ctx.url!, { namespace, api, target, parameters }, { headers: ctx.headers });
-
-      return (await sendRest(ctx, post)).data;
+      const response = await axios.post(
+        '/jifa-api/analysis',
+        { namespace, api, target, parameters }
+      );
+      return response.data;
     },
 
     close() {}
