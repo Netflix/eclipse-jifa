@@ -12,3 +12,4 @@
  ********************************************************************************/
 // An integrator registers adapters here by importing them. A later build step replaces this file.
 // This module runs before Pinia is installed, so an adapter must only register itself here.
+import '@/plugins/netflix/feature-policy';

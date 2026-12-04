@@ -70,7 +70,7 @@ onMounted(() => {
         />
 
         <template v-else-if="!env.loginRequired">
-          <!-- Side class="ej-side" / -->
+          <Side class="ej-side" v-if="!env.featureDisabled('files.browse')" />
           <div class="ej-main">
             <Main />
           </div>

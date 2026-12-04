@@ -37,6 +37,7 @@ export interface HandshakeResponse {
   oauth2LoginLinks: object;
   user?: User;
   disabledFileTransferMethods: [];
+  disabledFeatures?: string[];
   maxFileSize: number;
 }
 
@@ -66,6 +67,7 @@ export const useEnv = defineStore('env', {
     uploadHeader: {}, // used by upload
 
     disabledFileTransferMethods: [],
+    disabledFeatures: [] as string[],
     maxFileSize: Infinity // Unlimited size by default
   }),
 
@@ -74,7 +76,8 @@ export const useEnv = defineStore('env', {
     loginRequired: (state) => !state.user && !state.allowAnonymousAccess,
     supportedOauth2Login: (state) =>
       state.oauth2LoginLinks && Object.keys(state.oauth2LoginLinks).length > 0,
-    token: () => getToken()
+    token: () => getToken(),
+    featureDisabled: (state) => (key: string) => state.disabledFeatures.includes(key)
   },
 
   actions: {
@@ -103,6 +106,7 @@ export const useEnv = defineStore('env', {
       }
 
       this.disabledFileTransferMethods = data.disabledFileTransferMethods;
+      this.disabledFeatures = data.disabledFeatures || [];
     },
 
     logout() {
