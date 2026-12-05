@@ -123,7 +123,7 @@ function pollProgress() {
 
 function handleError(e?) {
   if (e instanceof AxiosError) {
-    log.value = e.response?.data?.message ? e.response.data.message : e;
+    log.value = e.response?.data?.message || e.message;
   } else if (e.message) {
     log.value = e.message;
   } else if (e) {
