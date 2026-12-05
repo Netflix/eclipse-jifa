@@ -1,5 +1,21 @@
 # jifa-frontend
 
+## Request plugins
+
+`src/plugins/request-plugin.ts` defines the request plugin seam. An integrator
+registers adapters from one entry module and points `JIFA_PLUGINS_ENTRY` at it:
+
+```sh
+JIFA_PLUGINS_ENTRY=/path/to/plugins/index.ts npm run build-only
+```
+
+The path may sit outside this directory, and its dependencies resolve from its own
+`node_modules`. Without the variable the build uses `src/plugins/no-plugins.ts`
+and registers nothing.
+
+Gradle passes the variable through to `npm`, so set it for `./gradlew` too. The
+server rebuilds the frontend when `server/src/main/resources/static` is missing.
+
 This template should help get you started developing with Vue 3 in Vite.
 
 ## Recommended IDE Setup

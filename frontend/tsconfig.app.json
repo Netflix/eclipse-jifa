@@ -6,7 +6,8 @@
     // "composite": true,
     "baseUrl": ".",
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@plugins-entry": ["./src/plugins/no-plugins.ts"]
     }
   }
 }

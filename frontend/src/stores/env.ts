@@ -18,27 +18,8 @@ import { defineStore } from 'pinia';
 // @ts-ignore
 import Cookies from 'js-cookie';
 
-export interface User {
-  name: string;
-  admin: boolean;
-}
-
-export interface PublicKey {
-  pkcs8: string;
-  ssh2: string;
-}
-
-export interface HandshakeResponse {
-  serverRole: string;
-  allowLogin: boolean;
-  allowAnonymousAccess: boolean;
-  allowRegistration: boolean;
-  publicKey: PublicKey;
-  oauth2LoginLinks: object;
-  user?: User;
-  disabledFileTransferMethods: [];
-  maxFileSize: number;
-}
+export type { HandshakeResponse, PublicKey, User } from '@/stores/env-types';
+import type { HandshakeResponse } from '@/stores/env-types';
 
 const tokenKey = 'jifa-token';
 
@@ -66,6 +47,7 @@ export const useEnv = defineStore('env', {
     uploadHeader: {}, // used by upload
 
     disabledFileTransferMethods: [],
+    disabledFeatures: [] as string[],
     maxFileSize: Infinity // Unlimited size by default
   }),
 
@@ -74,7 +56,8 @@ export const useEnv = defineStore('env', {
     loginRequired: (state) => !state.user && !state.allowAnonymousAccess,
     supportedOauth2Login: (state) =>
       state.oauth2LoginLinks && Object.keys(state.oauth2LoginLinks).length > 0,
-    token: () => getToken()
+    token: () => getToken(),
+    featureDisabled: (state) => (key: string) => state.disabledFeatures.includes(key)
   },
 
   actions: {
@@ -103,6 +86,7 @@ export const useEnv = defineStore('env', {
       }
 
       this.disabledFileTransferMethods = data.disabledFileTransferMethods;
+      this.disabledFeatures = data.disabledFeatures || [];
     },
 
     logout() {
@@ -127,44 +111,50 @@ export const useEnv = defineStore('env', {
   }
 });
 
-axiosRetry(axios, {
-  retries: 60,
-  shouldResetTimeout: true,
-  retryDelay: (retryCount) => {
-    return 2000;
-  },
-  retryCondition: (error) => {
-    let resp = error.response;
-    if (resp) {
-      let status = resp.status;
-      let data: any = resp.data;
-      if (status === 500) {
-        if (data && data.hasOwnProperty('errorCode')) {
-          if (data.errorCode === 'ELASTIC_WORKER_NOT_READY') {
-            return true;
+/** Core retry for an unready worker. */
+export function installCoreRetry() {
+  axiosRetry(axios, {
+    retries: 60,
+    shouldResetTimeout: true,
+    retryDelay: (retryCount) => {
+      return 2000;
+    },
+    retryCondition: (error) => {
+      let resp = error.response;
+      if (resp) {
+        let status = resp.status;
+        let data: any = resp.data;
+        if (status === 500) {
+          if (data && data.hasOwnProperty('errorCode')) {
+            if (data.errorCode === 'ELASTIC_WORKER_NOT_READY') {
+              return true;
+            }
           }
         }
       }
+      return false;
     }
-    return false;
-  }
-});
+  });
+}
 
-axios.interceptors.response.use(
-  function (response) {
-    return response;
-  },
-  function (error) {
-    let resp = error.response;
-    if (resp) {
-      let status = resp.status;
-      let data = resp.data;
-      if (status === 500) {
-        if (data && data.hasOwnProperty('errorCode')) {
-          showErrorNotification(data.errorCode, data.message);
+/** Error notifications for failures nothing else handled. */
+export function installErrorNotifications() {
+  axios.interceptors.response.use(
+    function (response) {
+      return response;
+    },
+    function (error) {
+      let resp = error.response;
+      if (resp) {
+        let status = resp.status;
+        let data = resp.data;
+        if (status === 500) {
+          if (data && data.hasOwnProperty('errorCode')) {
+            showErrorNotification(data.errorCode, data.message);
+          }
         }
       }
+      return Promise.reject(error);
     }
-    return Promise.reject(error);
-  }
-);
+  );
+}

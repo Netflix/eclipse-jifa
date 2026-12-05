@@ -29,9 +29,10 @@ import LeakSuspects from '@/components/heapdump/LeakSuspects.vue';
 import DynamicTabs from '@/components/heapdump/DynamicTabs.vue';
 import { MoreFilled } from '@element-plus/icons-vue';
 import { listenAll } from '@/components/heapdump/event-bus';
-import { makeFirstLetterLowercase } from '@/support/utils';
+import { kebabCase, makeFirstLetterLowercase } from '@/support/utils';
 import { useDebouncedRef } from '@/composables/debounced-ref';
 import { useSelectedObject } from '@/composables/heapdump/selected-object';
+import { useEnv } from '@/stores/env';
 
 const activeTab = ref('Overview');
 const lastActiveTab = ref();
@@ -60,6 +61,14 @@ const tabs = {
   SystemProperties,
   EnvVariables
 };
+
+const env = useEnv();
+
+const visibleTabs = computed(() =>
+  Object.fromEntries(
+    Object.entries(tabs).filter(([key]) => !env.featureDisabled(`heap-dump.${kebabCase(key)}`))
+  )
+);
 
 const width = useDebouncedRef(window.innerWidth);
 const height = useDebouncedRef(window.innerHeight);
@@ -93,7 +102,7 @@ watchEffect(() => {
     <div class="ej-heap-dump-main">
       <el-tabs class="ej-tab" v-model="activeTab">
         <el-tab-pane
-          v-for="(tab, key) in tabs"
+          v-for="(tab, key) in visibleTabs"
           :key="key"
           :name="key"
           :label="hdt(`tab.${makeFirstLetterLowercase(key)}`)"

@@ -40,6 +40,8 @@ const themeSwitchColor = computed(() => (isDark.value ? '#1a1a1a' : '#ffffff'));
 
 const router = useRouter();
 
+const filesBrowseDisabled = computed(() => env.featureDisabled('files.browse'));
+
 const { toolbar } = useHeaderToolbar();
 </script>
 <template>
@@ -48,11 +50,17 @@ const { toolbar } = useHeaderToolbar();
       <div class="left-side">
         <img
           style="height: calc(var(--ej-header-height) - 10px); cursor: pointer"
+          :class="{ 'ej-browse-disabled': filesBrowseDisabled }"
           alt=""
           :src="logo"
           @click="router.push({ name: 'Files' })"
         />
-        <span class="project-name" @click="router.push({ name: 'Files' })">Jifa</span>
+        <span
+          class="project-name"
+          :class="{ 'ej-browse-disabled': filesBrowseDisabled }"
+          @click="router.push({ name: 'Files' })"
+          >Jifa</span
+        >
 
         <template v-if="toolbar">
           <component :is="toolbar" />
@@ -155,6 +163,11 @@ const { toolbar } = useHeaderToolbar();
   font-weight: 600;
   letter-spacing: 3px;
   cursor: pointer;
+}
+
+.ej-browse-disabled {
+  cursor: default;
+  pointer-events: none;
 }
 
 .right-side {

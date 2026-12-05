@@ -155,8 +155,7 @@ onMounted(() => {
   window.addEventListener('beforeunload', beforeWindowUnload);
 
   analysis.setPhase(Phase.INIT);
-  axios
-    .get(`/jifa-api/files/${props.target}`)
+  axios.get(`/jifa-api/files/${props.target}`)
     .then((resp) => {
       let id = resp.data.id as number;
       let filename = resp.data.originalName as string;

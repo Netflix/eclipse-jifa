@@ -13,11 +13,19 @@
 import {fileURLToPath, URL} from 'node:url'
 
 import {defineConfig} from 'vite'
+import {dirname, resolve} from 'node:path'
 import vue from '@vitejs/plugin-vue'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import AutoImport from 'unplugin-auto-import/vite'
 import Components from 'unplugin-vue-components/vite'
 import {ElementPlusResolver} from 'unplugin-vue-components/resolvers'
+
+// An integrator points JIFA_PLUGINS_ENTRY at a module that registers request plugins.
+// The path may sit outside this directory, so the build also reads that directory.
+const defaultPluginsEntry = fileURLToPath(new URL('./src/plugins/no-plugins.ts', import.meta.url))
+const pluginsEntry = process.env.JIFA_PLUGINS_ENTRY
+  ? resolve(process.env.JIFA_PLUGINS_ENTRY)
+  : defaultPluginsEntry
 
 export default defineConfig({
   plugins: [
@@ -42,11 +50,17 @@ export default defineConfig({
   ],
   resolve: {
     alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url))
-    }
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+      '@plugins-entry': pluginsEntry
+    },
+    // An external plugin entry brings its own node_modules, so keep one copy of the shared deps.
+    dedupe: ['vue', 'pinia', 'vue-router', 'axios', 'element-plus', '@stomp/stompjs']
   },
   server: {
     port: 8089,
+    fs: {
+      allow: [fileURLToPath(new URL('./', import.meta.url)), dirname(pluginsEntry)]
+    },
     proxy: {
       '/jifa-api': {
         target: 'http://localhost:8102',
