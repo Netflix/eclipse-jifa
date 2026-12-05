@@ -57,6 +57,10 @@ export function makeFirstLetterLowercase(str: string) {
   return str.charAt(0).toLowerCase() + str.slice(1);
 }
 
+export function kebabCase(str: string) {
+  return str.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`).replace(/^-/, '');
+}
+
 function prettyTimeNumber(n: number) {
   let str = n.toString();
   return str[1] ? str : '0' + n;

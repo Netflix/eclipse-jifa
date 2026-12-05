@@ -11,6 +11,9 @@
  * SPDX-License-Identifier: EPL-2.0
  ********************************************************************************/
 import type { FileType } from '@/composables/file-types';
+import { enrichContext, firstRetryVerdict } from '@/plugins/pipeline';
+import { requestPlugins } from '@/plugins/request-plugin';
+import type { RequestContext } from '@/plugins/request-plugin';
 import { useAnalysisStore } from '@/stores/analysis';
 import { useEnv } from '@/stores/env';
 import { showErrorNotification } from '@/support/utils';
@@ -28,21 +31,24 @@ interface Requester {
 interface ResRej {
   resolve: (value: any) => void;
   reject: (reason?: any) => void;
-  params: any;
+  params: {
+    destination: string;
+    headers: Record<string, string>;
+    body: string;
+  };
+  ctx: RequestContext;
   retries: number;
+  pluginRetryAttempted: boolean;
 }
 
-function byAxios(resolve: (req: Requester) => void) {
+export function byAxios(resolve: (req: Requester) => void) {
   resolve({
-    request(namespace: string, api: string, target: string, parameters?: object): Promise<any> {
-      return axios
-        .post('/jifa-api/analysis', {
-          namespace,
-          api,
-          target,
-          parameters
-        })
-        .then((resp) => resp.data);
+    async request(namespace: string, api: string, target: string, parameters?: object): Promise<any> {
+      const response = await axios.post(
+        '/jifa-api/analysis',
+        { namespace, api, target, parameters }
+      );
+      return response.data;
     },
 
     close() {}
@@ -50,32 +56,29 @@ function byAxios(resolve: (req: Requester) => void) {
 }
 
 function byStomp(resolve: (req: Requester) => void) {
-  const resRejMap = new Map<number, ResRej>();
+  const resRejMap = new Map<string, ResRej>();
 
   const client = new Client({
     brokerURL: `${'https:' === location.protocol ? 'wss' : 'ws'}://${location.host}/jifa-stomp`,
     reconnectDelay: 5000
   });
-
-  let subscriptionReceipt = uuidv4();
-  let requestId = 1;
-
-  function nextRequestId() {
-    return requestId++;
+  for (const plugin of requestPlugins()) {
+    plugin.configureStomp?.(client);
   }
 
-  let token = useEnv().token;
+  let subscriptionReceipt = uuidv4();
+
+  client.connectHeaders = {};
+  const token = useEnv().token;
   if (token) {
-    client.connectHeaders = {
-      'jifa-token': token
-    };
+    client.connectHeaders['jifa-token'] = token;
   }
 
   client.onConnect = () => {
     client.subscribe(
       '/ud/analysis',
-      (message) => {
-        let requestId = Number(message.headers['request-id']);
+      async (message) => {
+        let requestId = message.headers['request-id'];
 
         if (resRejMap.has(requestId)) {
           let resRej = resRejMap.get(requestId) as ResRej;
@@ -96,8 +99,20 @@ function byStomp(resolve: (req: Requester) => void) {
               }
             }
 
+            if (!resRej.pluginRetryAttempted
+                && await firstRetryVerdict(plugin => plugin.onStompFailure?.(resRej.ctx, data))) {
+              resRej.pluginRetryAttempted = true;
+              // The request may have been abandoned while the plugin answered the failure.
+              if (!resRejMap.has(requestId)) {
+                return;
+              }
+              await enrichContext(resRej.ctx);
+              client.publish(resRej.params);
+              return;
+            }
+
             resRejMap.delete(requestId);
-            showErrorNotification(data.errorCode, data.message);
+            showErrorNotification(data?.errorCode, data?.message);
             resRej.reject(data);
           }
         }
@@ -109,11 +124,19 @@ function byStomp(resolve: (req: Requester) => void) {
 
     client.watchForReceipt(subscriptionReceipt, () => {
       resolve({
-        request(namespace: string, api: string, target: string, parameters?: object): Promise<any> {
-          let id = nextRequestId();
-          let params = {
+        async request(namespace: string, api: string, target: string, parameters?: object): Promise<any> {
+          const ctx: RequestContext = {
+            transport: 'stomp',
+            namespace,
+            api,
+            target,
+            headers: {
+              'request-id': uuidv4()
+            }
+          };
+          const params = {
             destination: '/ad/analysis',
-            headers: { 'request-id': id.toString() },
+            headers: ctx.headers,
             body: JSON.stringify({
               namespace,
               api,
@@ -121,8 +144,18 @@ function byStomp(resolve: (req: Requester) => void) {
               parameters
             })
           };
-          let p = new Promise((resolve, reject) => {
-            resRejMap.set(id, { resolve, reject, params, retries: 60 });
+
+          await enrichContext(ctx);
+          const requestId = ctx.headers['request-id'];
+          const p = new Promise<any>((resolve, reject) => {
+            resRejMap.set(requestId, {
+              resolve,
+              reject,
+              params,
+              ctx,
+              retries: 60,
+              pluginRetryAttempted: false
+            });
           });
           client.publish(params);
           return p;
